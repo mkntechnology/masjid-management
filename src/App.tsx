@@ -1,12 +1,12 @@
-import { useState, createContext, useContext } from 'react';
-import type { ReactNode } from 'react';
+import { useState } from 'react';
 import {
   LayoutDashboard, Users, Wallet, Moon, Tv, GraduationCap, Building2,
   Settings, Menu, X, Search, Bell, LogOut, ChevronDown, MoonStar,
   Zap, Plus, ClipboardList, UserPlus,
 } from 'lucide-react';
-import { Link, useLocation } from 'wouter';
+import { Link, useLocation, Redirect } from 'wouter';
 import { ToastProvider } from './components/Toast';
+import { AuthProvider, useAuth } from './lib/auth';
 import Dashboard from './pages/Dashboard';
 import Families from './pages/Families';
 import Finance from './pages/Finance';
@@ -16,26 +16,52 @@ import StaffPage from './pages/StaffPage';
 import Madrasah from './pages/Madrasah';
 import AssetsPage from './pages/AssetsPage';
 import SettingsPage from './pages/SettingsPage';
-import type { UserRole } from './lib/types';
+import Login from './pages/Login';
 
 export default function App() {
   return (
     <ToastProvider>
-      <AppShell />
+      <AuthProvider>
+        <Router />
+      </AuthProvider>
     </ToastProvider>
   );
 }
 
-// Signed-in role for the demo; Supabase Auth replaces this in a later phase.
-const RoleContext = createContext<UserRole>('Super Admin');
-export const useRole = () => useContext(RoleContext);
+const ADMIN_PATHS = [
+  '/dashboard', '/families', '/finance', '/finance/expenses', '/finance/donations',
+  '/prayer', '/prayer-times', '/staff', '/madrasah', '/assets', '/settings',
+];
+
+function Router() {
+  const auth = useAuth();
+  const [location] = useLocation();
+
+  if (auth.loading) {
+    return <div className="flex h-screen items-center justify-center bg-ivory-50" />;
+  }
+
+  if (location === '/tv-display') return <TvDisplay />;
+
+  if (location === '/login') {
+    return auth.user || auth.demo ? <Redirect to="/dashboard" /> : <Login />;
+  }
+
+  if (ADMIN_PATHS.includes(location)) {
+    if (!auth.user && !auth.demo) return <Redirect to="/login" />;
+    return <AppShell />;
+  }
+
+  // '/' and any other path: public prayer display
+  return <TvDisplay />;
+}
 
 const NAV = [
-  { path: '/', label: 'Dashboard', icon: LayoutDashboard },
+  { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { path: '/families', label: 'Families', icon: Users },
   { path: '/finance', label: 'Finance & Donations', icon: Wallet },
   { path: '/prayer', label: 'Prayer Times', icon: Moon },
-  { path: '/tv-display', label: 'TV Display', icon: Tv },
+  { path: '/', label: 'TV Display', icon: Tv },
   { path: '/staff', label: 'Staff & Payroll', icon: ClipboardList },
   { path: '/madrasah', label: 'Madrasah', icon: GraduationCap },
   { path: '/assets', label: 'Assets & Facilities', icon: Building2 },
@@ -47,12 +73,9 @@ function AppShell() {
   const [collapsed, setCollapsed] = useState(false);
   const [location] = useLocation();
 
-  // TV Display renders full-screen with no app chrome.
-  if (location === '/tv-display') return <TvDisplay />;
-
   const page = (() => {
     switch (location) {
-      case '/': return <Dashboard />;
+      case '/dashboard': return <Dashboard />;
       case '/families': return <Families />;
       case '/finance': return <Finance />;
       case '/finance/expenses': return <Finance initialTab="expenses" />;
@@ -67,7 +90,7 @@ function AppShell() {
   })();
 
   return (
-    <div className="flex h-screen overflow-hidden bg-ivory-50">
+    <div className="flex h-screen overflow-x-hidden overflow-y-hidden bg-ivory-50">
       {/* Sidebar */}
       <aside
         className={`fixed inset-y-0 left-0 z-40 flex flex-col border-r border-ivory-200 bg-white transition-all duration-300
@@ -89,7 +112,7 @@ function AppShell() {
 
         <nav className="flex-1 space-y-1 overflow-y-auto p-3">
           {NAV.map(({ path, label, icon: Icon }) => {
-            const active = location === path || (path === '/' && location === '');
+            const active = location === path || (path === '/dashboard' && location === '');
             return (
               <Link
                 key={path}
@@ -126,7 +149,7 @@ function AppShell() {
       {/* Main column */}
       <div className="flex min-w-0 flex-1 flex-col">
         <Header onMenu={() => setSidebarOpen(true)} />
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6">{page}</main>
+        <main className="mx-auto w-full max-w-[1600px] flex-1 overflow-x-hidden overflow-y-auto p-4 sm:p-6 lg:p-8">{page}</main>
         <Footer />
       </div>
     </div>
@@ -161,8 +184,17 @@ function Header({ onMenu }: { onMenu: () => void }) {
   const [quickOpen, setQuickOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const [notifications, setNotifications] = useState(NOTIFICATIONS);
-  const role = useRole();
+  const auth = useAuth();
+  const role = auth.role;
   const [, navigate] = useLocation();
+
+  async function handleSignOut() {
+    try {
+      await auth.signOut();
+    } finally {
+      navigate('/');
+    }
+  }
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
@@ -173,12 +205,12 @@ function Header({ onMenu }: { onMenu: () => void }) {
   }
 
   return (
-    <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-ivory-200 bg-white/90 px-4 backdrop-blur sm:px-6 no-print">
-      <button className="rounded-lg p-2 text-slate-500 hover:bg-ivory-100 lg:hidden" onClick={onMenu}>
+    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-2 border-b border-ivory-200 bg-white/90 px-3 backdrop-blur sm:gap-3 sm:px-6 no-print">
+      <button className="shrink-0 rounded-lg p-2 text-slate-500 hover:bg-ivory-100 lg:hidden" onClick={onMenu} aria-label="Open menu">
         <Menu className="h-5 w-5" />
       </button>
 
-      <div className="relative hidden max-w-md flex-1 sm:block">
+      <div className="relative hidden max-w-md flex-1 md:block">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
         <input
           type="search"
@@ -187,9 +219,9 @@ function Header({ onMenu }: { onMenu: () => void }) {
         />
       </div>
 
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
         {/* Quick Actions */}
-        <div className="relative hidden sm:block">
+        <div className="relative hidden md:block">
           <button
             onClick={() => setQuickOpen((o) => !o)}
             className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
@@ -302,7 +334,10 @@ function Header({ onMenu }: { onMenu: () => void }) {
                 <button className="flex w-full items-center gap-2 px-4 py-2 text-sm text-slate-600 hover:bg-ivory-100">
                   <Plus className="h-4 w-4" /> Switch Role
                 </button>
-                <button className="flex w-full items-center gap-2 px-4 py-2 text-sm text-red-600 hover:bg-red-50">
+                <button
+                  onClick={handleSignOut}
+                  className="flex w-full items-center gap-2 px-4 py-2 text-sm text-red-600 hover:bg-red-50"
+                >
                   <LogOut className="h-4 w-4" /> Sign out
                 </button>
               </div>
@@ -316,9 +351,9 @@ function Header({ onMenu }: { onMenu: () => void }) {
 
 function Footer() {
   return (
-    <footer className="border-t border-ivory-200 bg-white py-3 text-center no-print">
-      <p className="text-xs text-slate-400">
-        Powered by <span className="font-semibold text-slate-600">ZUBKAS TECHNOLOGY PRIVATE LIMITED</span>
+    <footer className="border-t border-ivory-200 bg-white px-4 py-3 text-center no-print">
+      <p className="text-xs leading-relaxed text-slate-400">
+        Powered by <span className="whitespace-nowrap font-semibold text-slate-600">ZUBKAS TECHNOLOGY PRIVATE LIMITED</span>
       </p>
     </footer>
   );

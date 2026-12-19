@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  MoonStar, Sun, Moon, MonitorX, Wifi, WifiOff, Loader as Loader2, Sunrise,
+  MoonStar, Sun, Moon, MonitorX, Wifi, WifiOff, Loader as Loader2, Sunrise, LogIn,
 } from 'lucide-react';
+import { useLocation } from 'wouter';
 import { getPrayerTimes, getAnnouncements, getMasjid, getSpecialSchedules } from '../lib/dataService';
 import { hijriDate, gregorianDate } from '../lib/format';
 import { nextPrayerEvent, nextWaqt, formatTime12, countdownParts } from '../lib/prayer';
@@ -76,6 +77,7 @@ function TvScreen({
     const t = window.setInterval(() => setNow(new Date()), 1000);
     return () => window.clearInterval(t);
   }, []);
+  const [, navigate] = useLocation();
 
   const waqts = useMemo(
     () => prayerTimes.filter((p) => p.kind === 'waqt').sort((a, b) => a.sort - b.sort),
@@ -104,45 +106,54 @@ function TvScreen({
   return (
     <div className={`flex h-screen flex-col overflow-hidden transition-colors ${bg}`}>
       {/* top bar */}
-      <div className="flex items-center justify-between px-8 pt-6">
-        <div className="flex items-center gap-4">
-          <div className={`flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-700 shadow-lg`}>
-            <MoonStar className="h-8 w-8 text-white" />
+      <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-4 sm:px-8 sm:pt-6">
+        <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+          <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-700 shadow-lg sm:h-14 sm:w-14`}>
+            <MoonStar className="h-6 w-6 text-white sm:h-8 sm:w-8" />
           </div>
-          <div>
-            <h1 className={`font-display text-3xl font-bold ${textMain}`}>{masjidName}</h1>
-            <p className={`text-sm ${textSub}`}>TV Display Mode</p>
+          <div className="min-w-0">
+            <h1 className={`truncate font-display text-xl font-bold sm:text-3xl ${textMain}`}>{masjidName}</h1>
+            <p className={`hidden text-sm sm:block ${textSub}`}>TV Display Mode</p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <button
             onClick={onToggleTheme}
-            className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-medium transition-colors ${
+            className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition-colors sm:px-4 sm:py-2.5 ${
               isDark
                 ? 'border-slate-700 text-slate-300 hover:bg-slate-800'
                 : 'border-slate-300 text-slate-600 hover:bg-white'
             }`}
           >
             {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            {isDark ? 'Light' : 'Dark'}
+            <span className="hidden sm:inline">{isDark ? 'Light' : 'Dark'}</span>
+          </button>
+          <button
+            onClick={() => navigate('/login')}
+            className="flex items-center gap-2 rounded-xl bg-brand-700 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-800 sm:px-4 sm:py-2.5"
+          >
+            <LogIn className="h-4 w-4" />
+            <span className="hidden sm:inline">Login</span>
           </button>
           <button
             onClick={() => window.history.back()}
-            className="flex items-center gap-2 rounded-xl bg-brand-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-800"
+            className="flex items-center gap-2 rounded-xl bg-brand-700 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-800 sm:px-4 sm:py-2.5"
           >
-            <MonitorX className="h-4 w-4" /> Exit TV Mode
+            <MonitorX className="h-4 w-4" />
+            <span className="hidden sm:inline">Exit TV Mode</span>
           </button>
         </div>
       </div>
 
-      {/* main content */}
-      <div className="flex min-h-0 flex-1 items-stretch gap-6 px-8 py-6">
-        {/* left: clock + countdown */}
-        <div className="flex w-[30%] min-w-0 flex-col gap-6">
+      {/* main content: stacked + scrollable on small screens, side-by-side on large */}
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-8 sm:py-6">
+        <div className="flex flex-col gap-4 lg:h-full lg:flex-row lg:gap-6">
+          {/* left: clock + countdown */}
+          <div className="flex w-full shrink-0 flex-col gap-4 lg:w-[30%] lg:min-w-0 lg:gap-6">
           <div className={`flex flex-col items-center justify-center rounded-3xl border p-8 shadow-sm ${cardBg}`}>
             <div className={`flex items-baseline font-display font-bold tabular-nums ${textMain}`}>
-              <span className="text-[5.5rem] leading-none tracking-tight sm:text-[6.5rem]">{clock}</span>
-              <span className={`ml-2 text-3xl ${textSub}`}>{seconds}</span>
+              <span className="text-6xl leading-none tracking-tight sm:text-[5.5rem] lg:text-[6.5rem]">{clock}</span>
+              <span className={`ml-2 text-2xl sm:text-3xl ${textSub}`}>{seconds}</span>
             </div>
             <p className={`mt-4 text-center text-base ${textSub}`}>{gregorianDate(now)}</p>
             <p className="mt-1 text-center text-lg font-semibold text-brand-600 dark:text-brand-400">
@@ -179,8 +190,8 @@ function TvScreen({
         </div>
 
         {/* right: prayer grid */}
-        <div className="flex min-w-0 flex-1 flex-col gap-6">
-          <div className="grid flex-1 grid-cols-2 gap-4 xl:grid-cols-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-4 lg:gap-6">
+          <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2 lg:gap-4 xl:grid-cols-3">
             {waqts.map((p) => {
               const isNext = activeNextName === p.prayer;
               return (
@@ -246,7 +257,7 @@ function TvScreen({
           </div>
 
           {(ramadan.length > 0 || eid.length > 0) && (
-            <div className={`flex gap-4 overflow-x-auto rounded-2xl border p-4 ${cardBg}`}>
+            <div className={`flex flex-col gap-4 rounded-2xl border p-4 md:flex-row md:overflow-x-auto lg:shrink-0 ${cardBg}`}>
               {ramadan.length > 0 && (
                 <div className="min-w-0 flex-1">
                   <p className="mb-2 text-xs font-bold uppercase tracking-widest text-brand-600">Ramadan</p>
@@ -274,18 +285,19 @@ function TvScreen({
             </div>
           )}
         </div>
+        </div>
       </div>
 
       {/* bottom ticker */}
-      <div className="relative flex h-16 shrink-0 items-center overflow-hidden bg-brand-800 text-white">
-        <div className="z-10 flex h-full shrink-0 items-center bg-brand-950 px-6">
+      <div className="relative flex h-14 shrink-0 items-center overflow-hidden bg-brand-800 text-white sm:h-16">
+        <div className="z-10 hidden h-full shrink-0 items-center bg-brand-950 px-6 sm:flex">
           <span className="flex items-center gap-2 text-sm font-bold uppercase tracking-widest">
             <Wifi className="h-4 w-4" /> Announcements
           </span>
         </div>
         <div className="relative flex-1 overflow-hidden">
           {announcements.length > 0 ? (
-            <div className="animate-ticker whitespace-nowrap px-6 text-lg font-medium">
+            <div className="animate-ticker whitespace-nowrap px-4 text-base font-medium sm:px-6 sm:text-lg">
               {announcements.map((a) => (
                 <span key={a.id} className="mr-12">
                   <span className="mr-3 text-white/50">◆</span>

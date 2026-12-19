@@ -144,7 +144,7 @@ function KpiCards({ data }: { data: DashboardSnapshot }) {
   ];
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {cards.map(({ label, value, icon: Icon, sub, tone }) => (
         <div key={label} className="card relative overflow-hidden p-5 transition-shadow hover:shadow-md">
           <div className="absolute inset-x-0 top-0 h-1 bg-brand-700" />
@@ -174,7 +174,7 @@ function FundBalanceCards({ donations, expenses }: { donations: Donation[]; expe
   return (
     <div>
       <h2 className="mb-3 font-display text-sm font-semibold uppercase tracking-wide text-slate-500">Fund Balances</h2>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
         {byFund.map(({ fund, balance, income, expense }) => (
           <div key={fund} className="card relative overflow-hidden p-5">
             <div className="absolute inset-x-0 top-0 h-1" style={{ backgroundColor: FUND_COLORS[fund] }} />
@@ -237,7 +237,7 @@ function IncomeExpenseChart({ donations, expenses }: { donations: Donation[]; ex
           <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-slate-400" />Expense</span>
         </div>
       </div>
-      <div className="flex h-56 items-end justify-between gap-3 pb-px sm:gap-6">
+      <div className="flex h-56 items-end justify-between gap-2 overflow-hidden pb-px sm:gap-6">
         {MONTHS_SHORT.map((label, i) => {
           const key = `2025-${String(i + 7).padStart(2, '0')}`;
           const m = months[key];
@@ -289,7 +289,7 @@ function FundDonut({ donations }: { donations: Donation[] }) {
   return (
     <div className="card p-5 lg:col-span-2">
       <h3 className="mb-4 font-semibold text-slate-800">Fund Distribution</h3>
-      <div className="flex items-center gap-6">
+      <div className="flex flex-col items-center gap-6 sm:flex-row">
         <div
           className="relative h-36 w-36 shrink-0 rounded-full"
           style={{ background: `conic-gradient(${stops.join(', ')})` }}

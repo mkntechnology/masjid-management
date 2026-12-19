@@ -48,6 +48,11 @@
   }
 }
 
+/* Data tables keep readable column widths and scroll horizontally on small screens */
+.card table {
+  min-width: 640px;
+}
+
 /* TV display scrolling ticker */
 @keyframes ticker-scroll {
   0% { transform: translateX(100%); }
