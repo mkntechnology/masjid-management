@@ -23,6 +23,8 @@ export type FamilyStatus = (typeof FAMILY_STATUSES)[number];
 export const STAFF_ROLES = ['Imam', 'Muezzin', 'Ustad', 'Cleaner'] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
 
+export const ASSET_CATEGORIES = ['AC', 'Mic/Sound System', 'Generator', 'Water Motor', 'Other'] as const;
+
 export const USER_ROLES = ['Super Admin', 'President', 'Treasurer', 'Secretary'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 

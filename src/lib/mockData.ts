@@ -20,6 +20,7 @@ export const masjid: Masjid = {
   phone: '+91 44 2856 1234',
   currency: 'INR',
   receipt_prefix: 'MZN',
+  hijri_offset: 0,
 };
 
 export const families: Family[] = [

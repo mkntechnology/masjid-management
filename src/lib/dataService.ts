@@ -184,3 +184,191 @@ export async function deleteRecord(table: string, id: string): Promise<void> {
   const { error } = await supabase.from(table).delete().eq('id', id);
   if (error) throw new Error(error.message);
 }
+
+// ---- prayer & TV display ----
+
+export async function updatePrayerTime(t: PrayerTime): Promise<void> {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase
+    .from('prayer_times')
+    .update({ adhan: t.adhan, iqamah: t.iqamah, prayer: t.prayer })
+    .eq('id', t.id);
+  if (error) throw new Error(error.message);
+}
+
+export async function updateSpecialSchedule(s: SpecialSchedule): Promise<void> {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase
+    .from('special_schedules')
+    .update({ label: s.label, time_value: s.time_value, kind: s.kind })
+    .eq('id', s.id);
+  if (error) throw new Error(error.message);
+}
+
+export async function insertSpecialSchedule(
+  s: Omit<SpecialSchedule, 'id'>,
+): Promise<SpecialSchedule> {
+  if (!isSupabaseConfigured) return { ...s, id: crypto.randomUUID() };
+  const { data, error } = await supabase
+    .from('special_schedules')
+    .insert({ ...s, masjid_id: MASJID_ID })
+    .select()
+    .single();
+  if (error) throw new Error(error.message);
+  return data as SpecialSchedule;
+}
+
+export async function deleteSpecialSchedule(id: string): Promise<void> {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase.from('special_schedules').delete().eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+export async function insertAnnouncement(a: Omit<Announcement, 'id'>): Promise<Announcement> {
+  if (!isSupabaseConfigured) return { ...a, id: crypto.randomUUID() };
+  const { data, error } = await supabase
+    .from('announcements')
+    .insert({ ...a, masjid_id: MASJID_ID })
+    .select()
+    .single();
+  if (error) throw new Error(error.message);
+  return data as Announcement;
+}
+
+export async function updateAnnouncement(a: Announcement): Promise<void> {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase
+    .from('announcements')
+    .update({ text: a.text, active: a.active })
+    .eq('id', a.id);
+  if (error) throw new Error(error.message);
+}
+
+export async function deleteAnnouncement(id: string): Promise<void> {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase.from('announcements').delete().eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+export async function updateHijriOffset(offset: number): Promise<void> {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase
+    .from('masajid')
+    .update({ hijri_offset: offset })
+    .eq('id', MASJID_ID);
+  if (error) throw new Error(error.message);
+}
+
+// ---- staff & payroll ----
+
+export async function insertStaff(s: Omit<Staff, 'id'>): Promise<Staff> {
+  if (!isSupabaseConfigured) return { ...s, id: crypto.randomUUID() };
+  const { data, error } = await supabase
+    .from('staff').insert({ ...s, masjid_id: MASJID_ID }).select().single();
+  if (error) throw new Error(error.message);
+  return data as Staff;
+}
+
+export async function updateStaff(id: string, s: Omit<Staff, 'id'>): Promise<void> {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase.from('staff').update(s).eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+export async function insertStaffAttendance(a: Omit<StaffAttendance, 'id'>): Promise<StaffAttendance> {
+  if (!isSupabaseConfigured) return { ...a, id: crypto.randomUUID() };
+  const { data, error } = await supabase
+    .from('staff_attendance').insert({ ...a, masjid_id: MASJID_ID }).select().single();
+  if (error) throw new Error(error.message);
+  return data as StaffAttendance;
+}
+
+export async function insertSalaryPayment(p: Omit<SalaryPayment, 'id'>): Promise<SalaryPayment> {
+  if (!isSupabaseConfigured) return { ...p, id: crypto.randomUUID() };
+  const { data, error } = await supabase
+    .from('salary_payments').insert({ ...p, masjid_id: MASJID_ID }).select().single();
+  if (error) throw new Error(error.message);
+  return data as SalaryPayment;
+}
+
+// ---- madrasah ----
+
+export async function insertStudent(s: Omit<MadrasahStudent, 'id'>): Promise<MadrasahStudent> {
+  if (!isSupabaseConfigured) return { ...s, id: crypto.randomUUID() };
+  const { data, error } = await supabase
+    .from('madrasah_students').insert({ ...s, masjid_id: MASJID_ID }).select().single();
+  if (error) throw new Error(error.message);
+  return data as MadrasahStudent;
+}
+
+export async function updateStudent(id: string, s: Omit<MadrasahStudent, 'id'>): Promise<void> {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase.from('madrasah_students').update(s).eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+export async function insertMadrasahAttendance(
+  a: Omit<MadrasahAttendance, 'id'>,
+): Promise<MadrasahAttendance> {
+  if (!isSupabaseConfigured) return { ...a, id: crypto.randomUUID() };
+  const { data, error } = await supabase
+    .from('madrasah_attendance').insert({ ...a, masjid_id: MASJID_ID }).select().single();
+  if (error) throw new Error(error.message);
+  return data as MadrasahAttendance;
+}
+
+export async function insertMadrasahPayment(p: Omit<MadrasahPayment, 'id'>): Promise<MadrasahPayment> {
+  if (!isSupabaseConfigured) return { ...p, id: crypto.randomUUID() };
+  const { data, error } = await supabase
+    .from('madrasah_payments').insert({ ...p, masjid_id: MASJID_ID }).select().single();
+  if (error) throw new Error(error.message);
+  return data as MadrasahPayment;
+}
+
+// ---- assets & facilities ----
+
+export async function insertAsset(a: Omit<Asset, 'id'>): Promise<Asset> {
+  if (!isSupabaseConfigured) return { ...a, id: crypto.randomUUID() };
+  const { data, error } = await supabase
+    .from('assets').insert({ ...a, masjid_id: MASJID_ID }).select().single();
+  if (error) throw new Error(error.message);
+  return data as Asset;
+}
+
+export async function insertMaintenanceLog(m: Omit<MaintenanceLog, 'id'>): Promise<MaintenanceLog> {
+  if (!isSupabaseConfigured) return { ...m, id: crypto.randomUUID() };
+  const { data, error } = await supabase
+    .from('maintenance_logs').insert({ ...m, masjid_id: MASJID_ID }).select().single();
+  if (error) throw new Error(error.message);
+  return data as MaintenanceLog;
+}
+
+export async function insertHallBooking(b: Omit<HallBooking, 'id'>): Promise<HallBooking> {
+  if (!isSupabaseConfigured) return { ...b, id: crypto.randomUUID() };
+  const { data, error } = await supabase
+    .from('hall_bookings').insert({ ...b, masjid_id: MASJID_ID }).select().single();
+  if (error) throw new Error(error.message);
+  return data as HallBooking;
+}
+
+export async function updateHallBookingStatus(id: string, status: HallBooking['status']): Promise<void> {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase.from('hall_bookings').update({ status }).eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+export async function updateRentalStatus(id: string, status: Rental['status']): Promise<void> {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase.from('rentals').update({ status }).eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+// ---- settings ----
+
+export async function updateMasjidProfile(
+  p: Pick<Masjid, 'name' | 'address' | 'phone' | 'currency' | 'receipt_prefix'>,
+): Promise<void> {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase.from('masajid').update(p).eq('id', MASJID_ID);
+  if (error) throw new Error(error.message);
+}

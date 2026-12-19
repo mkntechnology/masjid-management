@@ -19,9 +19,13 @@ const TABS: { key: Tab; label: string; icon: typeof HandCoins }[] = [
   { key: 'reports', label: 'Reports', icon: BarChart3 },
 ];
 
-export default function Finance() {
+const VALID_TABS: Tab[] = ['donations', 'dues', 'expenses', 'reports'];
+
+export default function Finance({ initialTab }: { initialTab?: Tab }) {
   const toast = useToast();
-  const [tab, setTab] = useState<Tab>('donations');
+  const [tab, setTab] = useState<Tab>(
+    initialTab && VALID_TABS.includes(initialTab) ? initialTab : 'donations',
+  );
   const [families, setFamilies] = useState<Family[]>([]);
   const [donations, setDonations] = useState<Donation[] | null>(null);
   const [expenses, setExpenses] = useState<Expense[] | null>(null);

@@ -18,6 +18,7 @@ export interface Masjid {
   phone: string | null;
   currency: string;
   receipt_prefix: string;
+  hijri_offset: number;
 }
 
 export interface Family {

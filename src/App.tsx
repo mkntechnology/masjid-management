@@ -3,14 +3,19 @@ import type { ReactNode } from 'react';
 import {
   LayoutDashboard, Users, Wallet, Moon, Tv, GraduationCap, Building2,
   Settings, Menu, X, Search, Bell, LogOut, ChevronDown, MoonStar,
-  Zap, Plus, ClipboardList,
+  Zap, Plus, ClipboardList, UserPlus,
 } from 'lucide-react';
 import { Link, useLocation } from 'wouter';
 import { ToastProvider } from './components/Toast';
 import Dashboard from './pages/Dashboard';
 import Families from './pages/Families';
 import Finance from './pages/Finance';
-import Placeholder from './pages/Placeholder';
+import PrayerTimes from './pages/PrayerTimes';
+import TvDisplay from './pages/TvDisplay';
+import StaffPage from './pages/StaffPage';
+import Madrasah from './pages/Madrasah';
+import AssetsPage from './pages/AssetsPage';
+import SettingsPage from './pages/SettingsPage';
 import type { UserRole } from './lib/types';
 
 export default function App() {
@@ -42,17 +47,21 @@ function AppShell() {
   const [collapsed, setCollapsed] = useState(false);
   const [location] = useLocation();
 
+  // TV Display renders full-screen with no app chrome.
+  if (location === '/tv-display') return <TvDisplay />;
+
   const page = (() => {
     switch (location) {
       case '/': return <Dashboard />;
       case '/families': return <Families />;
       case '/finance': return <Finance />;
-      case '/prayer': return <Placeholder title="Prayer Times" desc="Manage daily waqt timings, Ramadan and Eid schedules." icon="prayer" />;
-      case '/tv-display': return <Placeholder title="TV Display" desc="Full-screen digital signage for the masjid smart TV." icon="tv" />;
-      case '/staff': return <Placeholder title="Staff & Payroll" desc="Staff profiles, attendance, and salary payments." icon="staff" />;
-      case '/madrasah': return <Placeholder title="Madrasah" desc="Student admissions, batches, attendance, and fees." icon="madrasah" />;
-      case '/assets': return <Placeholder title="Assets & Facilities" desc="Hall bookings, maintenance logs, and Waqf rentals." icon="assets" />;
-      case '/settings': return <Placeholder title="Settings & Audit Logs" desc="Masjid profile and the committee audit trail." icon="settings" />;
+      case '/finance/expenses': return <Finance initialTab="expenses" />;
+      case '/finance/donations': return <Finance initialTab="donations" />;
+      case '/prayer': case '/prayer-times': return <PrayerTimes />;
+      case '/staff': return <StaffPage />;
+      case '/madrasah': return <Madrasah />;
+      case '/assets': return <AssetsPage />;
+      case '/settings': return <SettingsPage />;
       default: return <Dashboard />;
     }
   })();
@@ -124,9 +133,44 @@ function AppShell() {
   );
 }
 
+interface NotificationItem {
+  id: number;
+  text: string;
+  time: string;
+  read: boolean;
+}
+
+const NOTIFICATIONS: NotificationItem[] = [
+  { id: 1, text: 'Monthly Pirivu pending for 14 families — December dues still unpaid.', time: 'Today, 9:15 AM', read: false },
+  { id: 2, text: 'Zakat donation of ₹12,000 received from Alhaj M. Abdul Rahman.', time: 'Yesterday, 6:40 PM', read: false },
+  { id: 3, text: 'Jumu\'ah jamath today at 1:00 PM — khutbah starts 12:50 PM.', time: 'Today, 7:00 AM', read: false },
+  { id: 4, text: 'Maintenance due: "Water Motor 1HP" marked Needs Repair.', time: '2 days ago', read: false },
+  { id: 5, text: 'Hall booking confirmed: Walima Reception - Sait Family on 21 Dec.', time: '3 days ago', read: true },
+  { id: 6, text: 'Construction fund donation of ₹26,000 received from U. Sulaiman Sait.', time: '1 week ago', read: true },
+];
+
+const QUICK_ACTIONS = [
+  { label: 'Add Donation', icon: Plus, path: '/finance/donations' },
+  { label: 'Register Family', icon: UserPlus, path: '/families' },
+  { label: 'Record Expense', icon: Wallet, path: '/finance/expenses' },
+  { label: 'Open TV Display', icon: Tv, path: '/tv-display' },
+];
+
 function Header({ onMenu }: { onMenu: () => void }) {
   const [profileOpen, setProfileOpen] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [bellOpen, setBellOpen] = useState(false);
+  const [notifications, setNotifications] = useState(NOTIFICATIONS);
   const role = useRole();
+  const [, navigate] = useLocation();
+
+  const unreadCount = notifications.filter((n) => !n.read).length;
+
+  function go(path: string) {
+    setQuickOpen(false);
+    setBellOpen(false);
+    navigate(path);
+  }
 
   return (
     <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-ivory-200 bg-white/90 px-4 backdrop-blur sm:px-6 no-print">
@@ -144,13 +188,93 @@ function Header({ onMenu }: { onMenu: () => void }) {
       </div>
 
       <div className="ml-auto flex items-center gap-2">
-        <button className="hidden items-center gap-2 rounded-lg bg-brand-700 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-800 sm:inline-flex">
-          <Zap className="h-4 w-4" /> Quick Actions
-        </button>
-        <button className="relative rounded-lg p-2 text-slate-500 hover:bg-ivory-100">
-          <Bell className="h-5 w-5" />
-          <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-brand-600" />
-        </button>
+        {/* Quick Actions */}
+        <div className="relative hidden sm:block">
+          <button
+            onClick={() => setQuickOpen((o) => !o)}
+            className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors ${
+              quickOpen ? 'bg-brand-800 text-white' : 'bg-brand-700 text-white hover:bg-brand-800'
+            }`}
+          >
+            <Zap className="h-4 w-4" /> Quick Actions
+          </button>
+          {quickOpen && (
+            <>
+              <div className="fixed inset-0 z-10" onClick={() => setQuickOpen(false)} />
+              <div className="absolute right-0 z-20 mt-2 w-60 rounded-xl border border-ivory-200 bg-white py-1.5 shadow-lg">
+                {QUICK_ACTIONS.map(({ label, icon: Icon, path }) => (
+                  <button
+                    key={label}
+                    onClick={() => go(path)}
+                    className="flex w-full items-center gap-3 px-4 py-2.5 text-sm text-slate-600 transition-colors hover:bg-ivory-100 hover:text-brand-800"
+                  >
+                    <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Notification bell */}
+        <div className="relative">
+          <button
+            onClick={() => setBellOpen((o) => !o)}
+            className={`relative rounded-lg p-2 transition-colors ${bellOpen ? 'bg-ivory-100' : 'hover:bg-ivory-100'}`}
+            aria-label="Notifications"
+          >
+            <Bell className={`h-5 w-5 ${bellOpen ? 'text-brand-700' : 'text-slate-500'}`} />
+            {unreadCount > 0 && (
+              <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
+                {unreadCount}
+              </span>
+            )}
+          </button>
+          {bellOpen && (
+            <>
+              <div className="fixed inset-0 z-10" onClick={() => setBellOpen(false)} />
+              <div className="absolute right-0 z-20 mt-2 w-80 overflow-hidden rounded-xl border border-ivory-200 bg-white shadow-lg">
+                <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5">
+                  <p className="text-sm font-semibold text-slate-700">
+                    Notifications
+                    {unreadCount > 0 && (
+                      <span className="ml-2 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-700">
+                        {unreadCount} new
+                      </span>
+                    )}
+                  </p>
+                  {unreadCount > 0 && (
+                    <button
+                      onClick={() => setNotifications((list) => list.map((n) => ({ ...n, read: true })))}
+                      className="text-xs font-medium text-brand-700 hover:text-brand-800"
+                    >
+                      Mark all as read
+                    </button>
+                  )}
+                </div>
+                <ul className="max-h-80 divide-y divide-slate-100 overflow-y-auto">
+                  {notifications.map((n) => (
+                    <li
+                      key={n.id}
+                      className={`flex gap-3 px-4 py-3 ${n.read ? '' : 'bg-brand-50/50'}`}
+                    >
+                      <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${n.read ? 'bg-slate-200' : 'bg-brand-600'}`} />
+                      <div className="min-w-0">
+                        <p className={`text-sm leading-snug ${n.read ? 'text-slate-500' : 'font-medium text-slate-800'}`}>
+                          {n.text}
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-400">{n.time}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </>
+          )}
+        </div>
 
         <div className="relative">
           <button
