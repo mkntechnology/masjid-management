@@ -22,6 +22,11 @@ async function fromSupabase<T>(table: string, order?: string): Promise<T[]> {
   return (data ?? []) as T[];
 }
 
+function withFallback<T>(table: string, fallback: T[], order?: string): Promise<T[]> {
+  if (!isSupabaseConfigured) return Promise.resolve(fallback);
+  return fromSupabase<T>(table, order);
+}
+
 export async function getMasjid(): Promise<Masjid> {
   if (isSupabaseConfigured) {
     const { data, error } = await supabase
@@ -31,21 +36,21 @@ export async function getMasjid(): Promise<Masjid> {
   return mock.masjid;
 }
 
-export const getFamilies = () => fromSupabase<Family>('families', 'created_at');
-export const getDonations = () => fromSupabase<Donation>('donations', 'donated_at');
-export const getExpenses = () => fromSupabase<Expense>('expenses', 'spent_at');
-export const getDues = () => fromSupabase<Due>('dues');
-export const getStaff = () => fromSupabase<Staff>('staff');
-export const getSalaryPayments = () => fromSupabase<SalaryPayment>('salary_payments');
-export const getStudents = () => fromSupabase<MadrasahStudent>('madrasah_students');
-export const getAssets = () => fromSupabase<Asset>('assets');
-export const getMaintenanceLogs = () => fromSupabase<MaintenanceLog>('maintenance_logs');
-export const getHallBookings = () => fromSupabase<HallBooking>('hall_bookings');
-export const getRentals = () => fromSupabase<Rental>('rentals');
-export const getPrayerTimes = () => fromSupabase<PrayerTime>('prayer_times');
-export const getSpecialSchedules = () => fromSupabase<SpecialSchedule>('special_schedules');
-export const getAnnouncements = () => fromSupabase<Announcement>('announcements');
-export const getAuditLogs = () => fromSupabase<AuditLog>('audit_logs', 'created_at');
+export const getFamilies = () => withFallback('families', mock.families, 'created_at');
+export const getDonations = () => withFallback('donations', mock.donations, 'donated_at');
+export const getExpenses = () => withFallback('expenses', mock.expenses, 'spent_at');
+export const getDues = () => withFallback('dues', mock.dues);
+export const getStaff = () => withFallback('staff', mock.staff);
+export const getSalaryPayments = () => withFallback('salary_payments', mock.salaryPayments);
+export const getStudents = () => withFallback('madrasah_students', mock.madrasahStudents);
+export const getAssets = () => withFallback('assets', mock.assets);
+export const getMaintenanceLogs = () => withFallback('maintenance_logs', mock.maintenanceLogs);
+export const getHallBookings = () => withFallback('hall_bookings', mock.hallBookings);
+export const getRentals = () => withFallback('rentals', mock.rentals);
+export const getPrayerTimes = () => withFallback('prayer_times', mock.prayerTimes);
+export const getSpecialSchedules = () => withFallback('special_schedules', mock.specialSchedules);
+export const getAnnouncements = () => withFallback('announcements', mock.announcements);
+export const getAuditLogs = () => withFallback('audit_logs', mock.auditLogs, 'created_at');
 
 export async function getFamilyMembers(): Promise<FamilyMember[]> {
   if (!isSupabaseConfigured) return mock.familyMembers;
@@ -157,6 +162,21 @@ export async function insertFamily(
     await supabase.from('family_members').insert(rows);
   }
   return data as Family;
+}
+
+export async function updateFamily(
+  id: string,
+  f: Omit<Family, 'id'>,
+  members: Omit<FamilyMember, 'id' | 'family_id'>[],
+): Promise<void> {
+  if (!isSupabaseConfigured) return;
+  const { error } = await supabase.from('families').update(f).eq('id', id);
+  if (error) throw new Error(error.message);
+  await supabase.from('family_members').delete().eq('family_id', id);
+  if (members.length) {
+    const rows = members.map((m) => ({ ...m, family_id: id }));
+    await supabase.from('family_members').insert(rows);
+  }
 }
 
 export async function deleteRecord(table: string, id: string): Promise<void> {

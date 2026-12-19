@@ -48,7 +48,7 @@ export function hijriDate(date: Date, offset = 0): string {
     const d = new Date(date.getTime() + offset * 86400000);
     return new Intl.DateTimeFormat('en-TN-u-ca-islamic-umalqura', {
       day: 'numeric', month: 'long', year: 'numeric',
-    }).format(d) + ' AH';
+    }).format(d);
   } catch {
     return '';
   }

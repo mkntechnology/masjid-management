@@ -34,7 +34,7 @@ export const FUND_COLORS: Record<Fund, string> = {
   Zakat: '#9f0f0f',
   Sadaqah: '#b45309',
   Fitra: '#1d4ed8',
-  Construction: '#5b21b6',
+  Construction: '#a16207',
 };
 
 export const MONTHS = [

@@ -8,28 +8,31 @@
     -moz-osx-font-smoothing: grayscale;
   }
   body {
-    @apply bg-slate-50 text-slate-800;
+    @apply bg-ivory-50 text-slate-800;
     font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  }
+  h1, h2, h3 {
+    @apply font-display;
   }
 }
 
 @layer components {
   .card {
-    @apply bg-white rounded-xl border border-slate-200 shadow-sm;
+    @apply rounded-2xl border border-ivory-200 bg-white shadow-sm;
   }
   .btn-primary {
-    @apply inline-flex items-center gap-2 rounded-lg bg-[#9f0f0f] px-4 py-2 text-sm font-semibold text-white
-      transition-colors hover:bg-[#860c0c] focus:outline-none focus:ring-2 focus:ring-[#9f0f0f]/40
+    @apply inline-flex items-center gap-2 rounded-lg bg-[#0f5c4d] px-4 py-2 text-sm font-semibold text-white
+      transition-colors hover:bg-[#0b463a] focus:outline-none focus:ring-2 focus:ring-[#0f5c4d]/40
       disabled:opacity-50 disabled:cursor-not-allowed;
   }
   .btn-secondary {
-    @apply inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm
-      font-medium text-slate-700 transition-colors hover:bg-slate-50 focus:outline-none
+    @apply inline-flex items-center gap-2 rounded-lg border border-ivory-200 bg-white px-4 py-2 text-sm
+      font-medium text-slate-700 transition-colors hover:bg-ivory-100 focus:outline-none
       focus:ring-2 focus:ring-slate-300 disabled:opacity-50;
   }
   .input {
-    @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800
-      placeholder-slate-400 transition-colors focus:border-[#9f0f0f] focus:outline-none focus:ring-2 focus:ring-[#9f0f0f]/20;
+    @apply w-full rounded-lg border border-ivory-200 bg-white px-3 py-2 text-sm text-slate-800
+      placeholder-slate-400 transition-colors focus:border-[#0f5c4d] focus:outline-none focus:ring-2 focus:ring-[#0f5c4d]/20;
   }
   .label {
     @apply mb-1 block text-sm font-medium text-slate-700;

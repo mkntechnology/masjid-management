@@ -1,12 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  Users, Wallet, AlertTriangle, Landmark, TrendingUp, TrendingDown,
-  Plus, UserPlus, Tv, ArrowUpRight, ArrowDownRight, Loader2, WifiOff,
-} from 'lucide-react';
+import { Users, Wallet, TriangleAlert as AlertTriangle, Landmark, TrendingUp, TrendingDown, Plus, UserPlus, Tv, ArrowUpRight, ArrowDownRight, Loader as Loader2, WifiOff, ShieldCheck, Clock } from 'lucide-react';
 import { Link } from 'wouter';
 import { getDashboardData, type DashboardSnapshot } from '../lib/dataService';
-import { formatINR, formatDate } from '../lib/format';
+import { formatINR, formatDate, hijriDate, gregorianDate } from '../lib/format';
 import { FUND_COLORS } from '../lib/constants';
+import { prayerTimes as mockPrayerTimes } from '../lib/mockData';
 import type { Donation, Expense, Fund } from '../lib/types';
 
 const FUNDS: Fund[] = ['General', 'Zakat', 'Sadaqah', 'Fitra', 'Construction'];
@@ -46,6 +44,7 @@ export default function Dashboard() {
         </div>
       )}
 
+      <WelcomeBanner />
       <KpiCards data={data} />
       <FundBalanceCards donations={data.donations} expenses={data.expenses} />
       <div className="grid gap-6 lg:grid-cols-5">
@@ -54,6 +53,59 @@ export default function Dashboard() {
       </div>
       <QuickActions />
       <RecentTransactions donations={data.donations} expenses={data.expenses} />
+    </div>
+  );
+}
+
+function WelcomeBanner() {
+  const [now, setNow] = useState(new Date());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(new Date()), 30000);
+    return () => window.clearInterval(t);
+  }, []);
+
+  const nextPrayer = useMemo(() => {
+    const waqts = mockPrayerTimes
+      .filter((p) => p.iqamah)
+      .map((p) => ({ name: p.prayer, time: p.iqamah! }))
+      .sort((a, b) => a.time.localeCompare(b.time));
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    for (const w of waqts) {
+      const [h, m] = w.time.split(':').map(Number);
+      if (h * 60 + m > nowMin) return { ...w, inMin: h * 60 + m - nowMin };
+    }
+    return null;
+  }, [now]);
+
+  const hrs = nextPrayer ? Math.floor(nextPrayer.inMin / 60) : 0;
+  const mins = nextPrayer ? nextPrayer.inMin % 60 : 0;
+
+  return (
+    <div className="relative overflow-hidden rounded-2xl bg-brand-700 p-6 shadow-sm sm:p-7">
+      <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-widest text-white/70">Assalamu Alaikum</p>
+          <h2 className="mt-1 font-display text-2xl font-bold text-white">Today at the Masjid</h2>
+          <p className="mt-1.5 text-sm text-white/80">
+            {gregorianDate(now)} <span className="mx-1.5 text-white/40">•</span>
+            <span className="font-medium text-white">{hijriDate(now)}</span>
+          </p>
+        </div>
+        {nextPrayer && (
+          <div className="flex items-center gap-3 rounded-xl bg-white px-4 py-3 shadow-sm">
+            <span className="rounded-lg bg-brand-50 p-2.5 text-brand-700">
+              <Clock className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Next Iqamah</p>
+              <p className="text-sm font-semibold text-slate-800">
+                {nextPrayer.name} — {nextPrayer.time}
+                <span className="ml-2 font-normal text-slate-500">in {hrs}h {mins}m</span>
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -79,7 +131,7 @@ function KpiCards({ data }: { data: DashboardSnapshot }) {
     },
     {
       label: 'Monthly Collection', value: formatINR(monthlyCollection),
-      icon: TrendingUp, sub: 'December 2025', tone: 'bg-emerald-50 text-emerald-600',
+      icon: TrendingUp, sub: 'December 2025', tone: 'bg-emerald2-50 text-emerald2-700',
     },
     {
       label: 'Pending Monthly Dues', value: formatINR(pending),
@@ -94,8 +146,9 @@ function KpiCards({ data }: { data: DashboardSnapshot }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {cards.map(({ label, value, icon: Icon, sub, tone }) => (
-        <div key={label} className="card p-5 transition-shadow hover:shadow-md">
-          <div className="flex items-start justify-between">
+        <div key={label} className="card relative overflow-hidden p-5 transition-shadow hover:shadow-md">
+          <div className="absolute inset-x-0 top-0 h-1 bg-brand-700" />
+          <div className="flex items-start justify-between pt-1">
             <div>
               <p className="text-sm font-medium text-slate-500">{label}</p>
               <p className="mt-1.5 text-2xl font-bold tracking-tight text-slate-800">{value}</p>
@@ -120,22 +173,34 @@ function FundBalanceCards({ donations, expenses }: { donations: Donation[]; expe
 
   return (
     <div>
-      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">Fund Balances</h2>
+      <h2 className="mb-3 font-display text-sm font-semibold uppercase tracking-wide text-slate-500">Fund Balances</h2>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {byFund.map(({ fund, balance, income, expense }) => (
           <div key={fund} className="card relative overflow-hidden p-5">
             <div className="absolute inset-x-0 top-0 h-1" style={{ backgroundColor: FUND_COLORS[fund] }} />
-            <p className="text-sm font-medium text-slate-500">
-              {fund === 'General' ? 'General Masjid Fund' : fund === 'Fitra' ? 'Fitra Fund' : `${fund} Fund`}
-            </p>
-            <p className="mt-1.5 text-xl font-bold text-slate-800">{formatINR(balance)}</p>
-            <div className="mt-2 flex gap-3 text-xs text-slate-400">
-              <span className="inline-flex items-center gap-0.5 text-emerald-600">
-                <ArrowUpRight className="h-3 w-3" />{formatINR(income)}
-              </span>
-              <span className="inline-flex items-center gap-0.5 text-red-500">
-                <ArrowDownRight className="h-3 w-3" />{formatINR(expense)}
-              </span>
+            <div className="pt-1">
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-sm font-medium text-slate-500">
+                  {fund === 'General' ? 'General Masjid Fund' : fund === 'Fitra' ? 'Fitra Fund' : `${fund} Fund`}
+                </p>
+                {fund === 'Zakat' && (
+                  <span
+                    title="Zakat is restricted and must be used only for Shariah-permitted purposes"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald2-50 px-2 py-0.5 text-[10px] font-semibold text-emerald2-700 ring-1 ring-emerald2-100"
+                  >
+                    <ShieldCheck className="h-3 w-3" /> Restricted
+                  </span>
+                )}
+              </div>
+              <p className="mt-1.5 text-xl font-bold text-slate-800">{formatINR(balance)}</p>
+              <div className="mt-2 flex gap-3 text-xs text-slate-400">
+                <span className="inline-flex items-center gap-0.5 text-emerald2-700">
+                  <ArrowUpRight className="h-3 w-3" />{formatINR(income)}
+                </span>
+                <span className="inline-flex items-center gap-0.5 text-red-600">
+                  <ArrowDownRight className="h-3 w-3" />{formatINR(expense)}
+                </span>
+              </div>
             </div>
           </div>
         ))}
@@ -162,39 +227,36 @@ function IncomeExpenseChart({ donations, expenses }: { donations: Donation[]; ex
     return rows;
   }, [donations, expenses]);
 
-  const series = Object.values(months);
-  const max = Math.max(...series.flatMap((s) => [s.income, s.expense]), 1);
-  // Add dues income (recurring monthly Pirivu) for a realistic picture
-  const duesByMonth: Record<string, number> = {};
+  const max = Math.max(...Object.values(months).flatMap((s) => [s.income, s.expense]), 1);
   return (
     <div className="card p-5 lg:col-span-3">
       <div className="mb-4 flex items-center justify-between">
         <h3 className="font-semibold text-slate-800">Income vs Expense</h3>
         <div className="flex gap-4 text-xs font-medium">
           <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-brand-700" />Income</span>
-          <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-slate-300" />Expense</span>
+          <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-slate-400" />Expense</span>
         </div>
       </div>
-      <div className="flex h-56 items-end justify-between gap-3 sm:gap-6">
+      <div className="flex h-56 items-end justify-between gap-3 pb-px sm:gap-6">
         {MONTHS_SHORT.map((label, i) => {
           const key = `2025-${String(i + 7).padStart(2, '0')}`;
           const m = months[key];
           return (
-            <div key={label} className="flex flex-1 flex-col items-center gap-2">
+            <div key={label} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
               <div className="flex h-full w-full items-end justify-center gap-1.5">
                 <div
                   className="group relative w-full max-w-[26px] rounded-t bg-brand-700 transition-colors hover:bg-brand-800"
-                  style={{ height: `${(m.income / max) * 100}%` }}
+                  style={{ height: `${Math.max((m.income / max) * 100, 2)}%` }}
                 >
-                  <span className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-white opacity-0 group-hover:opacity-100">
+                  <span className="pointer-events-none absolute -top-7 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-white opacity-0 group-hover:opacity-100">
                     {formatINR(m.income)}
                   </span>
                 </div>
                 <div
-                  className="group relative w-full max-w-[26px] rounded-t bg-slate-300 transition-colors hover:bg-slate-400"
-                  style={{ height: `${(m.expense / max) * 100}%` }}
+                  className="group relative w-full max-w-[26px] rounded-t bg-slate-400 transition-colors hover:bg-slate-500"
+                  style={{ height: `${Math.max((m.expense / max) * 100, 2)}%` }}
                 >
-                  <span className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-white opacity-0 group-hover:opacity-100">
+                  <span className="pointer-events-none absolute -top-7 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-white opacity-0 group-hover:opacity-100">
                     {formatINR(m.expense)}
                   </span>
                 </div>
@@ -204,7 +266,6 @@ function IncomeExpenseChart({ donations, expenses }: { donations: Donation[]; ex
           );
         })}
       </div>
-      {duesByMonth && null}
     </div>
   );
 }
@@ -292,7 +353,7 @@ function RecentTransactions({ donations, expenses }: { donations: Donation[]; ex
 
   return (
     <div className="card">
-      <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+      <div className="flex items-center justify-between border-b border-ivory-200 px-5 py-4">
         <h3 className="font-semibold text-slate-800">Recent Transactions</h3>
         <Link href="/finance" className="text-sm font-medium text-brand-700 hover:text-brand-800">
           View all
@@ -310,11 +371,11 @@ function RecentTransactions({ donations, expenses }: { donations: Donation[]; ex
           </thead>
           <tbody className="divide-y divide-slate-100">
             {rows.map((r) => (
-              <tr key={r.type + r.id} className="hover:bg-slate-50">
+              <tr key={r.type + r.id} className="hover:bg-ivory-50">
                 <td className="table-td whitespace-nowrap">{formatDate(r.date)}</td>
                 <td className="table-td font-medium text-slate-800">{r.label}</td>
                 <td className="table-td hidden sm:table-cell text-slate-500">{r.detail}</td>
-                <td className={`table-td text-right font-semibold ${r.type === 'income' ? 'text-emerald-600' : 'text-red-600'}`}>
+                <td className={`table-td text-right font-semibold ${r.type === 'income' ? 'text-emerald2-700' : 'text-red-600'}`}>
                   {r.type === 'income' ? '+' : '-'}{formatINR(r.amount)}
                 </td>
               </tr>
