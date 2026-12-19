@@ -135,7 +135,7 @@ function KpiCards({ data }: { data: DashboardSnapshot }) {
     },
     {
       label: 'Pending Monthly Dues', value: formatINR(pending),
-      icon: AlertTriangle, sub: 'Pirivu / Chanda', tone: 'bg-amber-50 text-amber-600',
+      icon: AlertTriangle, sub: 'Monthly Chanda', tone: 'bg-amber-50 text-amber-600',
     },
     {
       label: 'Cash & Bank Balance', value: formatINR(totalIn - totalOut),

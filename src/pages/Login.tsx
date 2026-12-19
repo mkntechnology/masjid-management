@@ -114,7 +114,7 @@ export default function Login() {
             },
             {
               icon: Users,
-              title: 'Jamath & Pirivu Registry',
+              title: 'Jamath & Chanda Registry',
               desc: 'Every household, member, and monthly dues record in one place.',
             },
             {

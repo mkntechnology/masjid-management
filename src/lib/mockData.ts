@@ -354,7 +354,7 @@ export const announcements: Announcement[] = [
   'New wuzu khana construction underway - please use the temporary ablution area',
   'Madrasah admissions open for the new academic year - contact Ustad Zainul',
   'Hall bookings for Walima and Aqeeqah accepted at the office - Rs. 3000 onwards',
-  'Monthly Pirivu for December is due - kindly pay before the 25th',
+  'Monthly Chanda for December is due - kindly pay before the 25th',
 ].map((text) => ({ id: uid(), text, active: true }));
 
 export const auditLogs: AuditLog[] = [
@@ -362,7 +362,7 @@ export const auditLogs: AuditLog[] = [
   ['CREATE', 'expenses', 'Created Coolfix Services (₹5,400) Repairs', '2025-12-16T15:02:00Z'],
   ['CREATE', 'donations', 'Created F. Sadiq Batcha (₹8,500) Fitra', '2025-12-16T11:47:00Z'],
   ['CREATE', 'donations', 'Created G. Abdul Salaam (₹2,200) General', '2025-12-17T09:12:00Z'],
-  ['UPDATE', 'dues', 'Marked December Pirivu paid for B. Mueenuddin', '2025-12-14T18:30:00Z'],
+  ['UPDATE', 'dues', 'Marked December Chanda paid for B. Mueenuddin', '2025-12-14T18:30:00Z'],
   ['CREATE', 'donations', 'Created B. Mueenuddin (₹6,500) General', '2025-12-14T18:28:00Z'],
   ['DELETE', 'expenses', 'Deleted duplicate water bill entry (₹2,500)', '2025-12-12T14:05:00Z'],
   ['CREATE', 'donations', 'Created U. Sulaiman Sait (₹26,000) Construction', '2025-12-12T12:40:00Z'],

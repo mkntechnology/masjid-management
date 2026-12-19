@@ -115,7 +115,7 @@ export default function Families() {
     <div className="space-y-6">
       <PageHeader
         title="Family Registry"
-        subtitle="Jamath family database, member profiles, and Pirivu dues tracking."
+        subtitle="Jamath family database, member profiles, and Chanda dues tracking."
         actions={
           <button
             className="btn-primary"
@@ -170,7 +170,7 @@ export default function Families() {
                 <th className="table-th">House / Street</th>
                 <th className="table-th hidden md:table-cell">Phone</th>
                 <th className="table-th text-center">Members</th>
-                <th className="table-th text-right">Monthly Pirivu</th>
+                <th className="table-th text-right">Monthly Chanda</th>
                 <th className="table-th">Status</th>
                 <th className="table-th text-right">Actions</th>
               </tr>
@@ -259,7 +259,7 @@ function KpiStrip({ stats }: { stats: { total: number; active: number; moved: nu
     { label: 'Total Families', value: String(stats.total), icon: Users, tone: 'bg-brand-50 text-brand-700' },
     { label: 'Active Families', value: String(stats.active), icon: UserCheck, tone: 'bg-emerald2-50 text-emerald2-700' },
     { label: 'Moved / Transferred', value: String(stats.moved), icon: UsersRound, tone: 'bg-amber-50 text-amber-600' },
-    { label: 'Monthly Pirivu Expected', value: formatINR(stats.pirivu), icon: Wallet, tone: 'bg-brand-50 text-brand-700' },
+    { label: 'Monthly Chanda Expected', value: formatINR(stats.pirivu), icon: Wallet, tone: 'bg-brand-50 text-brand-700' },
   ];
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -405,7 +405,7 @@ function FamilyForm({ editing, members, onClose, onSaved }: FamilyFormProps) {
             />,
           )}
           {field(
-            'Monthly Pirivu (₹)',
+            'Monthly Chanda (₹)',
             <input
               type="number"
               min="0"
@@ -556,7 +556,7 @@ function FamilyDetail({ family, members, onClose, onEdit }: FamilyDetailProps) {
                 <InfoRow icon={Phone} label="Phone" value={family.phone ?? '-'} />
                 <InfoRow icon={Home} label="House" value={family.house_number} />
                 <InfoRow icon={MapPin} label="Area" value={family.street_area} />
-                <InfoRow icon={Wallet} label="Monthly Pirivu" value={formatINR(family.monthly_pirivu)} />
+                <InfoRow icon={Wallet} label="Monthly Chanda" value={formatINR(family.monthly_pirivu)} />
               </div>
               <div>
                 <p className="label">Status</p>
@@ -652,7 +652,7 @@ function PaymentHistory({ family }: { family: Family }) {
   if (history.length === 0) {
     return (
       <div className="rounded-xl bg-ivory-50 px-4 py-10 text-center text-sm text-slate-400">
-        No Pirivu payment history recorded for this family.
+        No Chanda payment history recorded for this family.
       </div>
     );
   }

@@ -164,7 +164,7 @@ interface NotificationItem {
 }
 
 const NOTIFICATIONS: NotificationItem[] = [
-  { id: 1, text: 'Monthly Pirivu pending for 14 families — December dues still unpaid.', time: 'Today, 9:15 AM', read: false },
+  { id: 1, text: 'Monthly Chanda pending for 14 families — December dues still unpaid.', time: 'Today, 9:15 AM', read: false },
   { id: 2, text: 'Zakat donation of ₹12,000 received from Alhaj M. Abdul Rahman.', time: 'Yesterday, 6:40 PM', read: false },
   { id: 3, text: 'Jumu\'ah jamath today at 1:00 PM — khutbah starts 12:50 PM.', time: 'Today, 7:00 AM', read: false },
   { id: 4, text: 'Maintenance due: "Water Motor 1HP" marked Needs Repair.', time: '2 days ago', read: false },

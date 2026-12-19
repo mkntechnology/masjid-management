@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { HandCoins, ClipboardList, ReceiptText, ChartBar as BarChart3, Plus, Printer, Search, TriangleAlert as AlertTriangle, Loader as Loader2, Share2, Download } from 'lucide-react';
+import {
+  HandCoins, ClipboardList, ReceiptText, ChartBar as BarChart3, Plus, Printer, Search,
+  TriangleAlert as AlertTriangle, Loader as Loader2, Share2, Download, Settings2, Trash2, Lock,
+} from 'lucide-react';
 import { PageHeader, Modal } from '../components/ui';
 import { useToast } from '../components/Toast';
 import {
@@ -7,19 +10,22 @@ import {
   insertDonation, insertExpense,
 } from '../lib/dataService';
 import { formatINR, formatINRFull, amountToWords, formatDate, downloadCSV } from '../lib/format';
-import { FUNDS, PAYMENT_MODES, EXPENSE_CATEGORIES, FUND_COLORS } from '../lib/constants';
-import type { Donation, Expense, Due, Family, Fund, PaymentMode, ExpenseCategory } from '../lib/types';
+import { PAYMENT_MODES, EXPENSE_CATEGORIES, FUND_COLORS, CUSTOM_FUND_COLOR } from '../lib/constants';
+import { useFundList } from '../lib/customFunds';
+import type { Donation, Expense, Due, Family, PaymentMode, ExpenseCategory } from '../lib/types';
 
 type Tab = 'donations' | 'dues' | 'expenses' | 'reports';
 
 const TABS: { key: Tab; label: string; icon: typeof HandCoins }[] = [
   { key: 'donations', label: 'All Donations', icon: HandCoins },
-  { key: 'dues', label: 'Monthly Pirivu (Dues)', icon: ClipboardList },
+  { key: 'dues', label: 'Monthly Chanda (Dues)', icon: ClipboardList },
   { key: 'expenses', label: 'Expenses', icon: ReceiptText },
   { key: 'reports', label: 'Reports', icon: BarChart3 },
 ];
 
 const VALID_TABS: Tab[] = ['donations', 'dues', 'expenses', 'reports'];
+
+const PAGE_SIZE = 20;
 
 export default function Finance({ initialTab }: { initialTab?: Tab }) {
   const toast = useToast();
@@ -34,6 +40,8 @@ export default function Finance({ initialTab }: { initialTab?: Tab }) {
   const [donationOpen, setDonationOpen] = useState(false);
   const [expenseOpen, setExpenseOpen] = useState(false);
   const [receipt, setReceipt] = useState<Donation | null>(null);
+  const [fundManagerOpen, setFundManagerOpen] = useState(false);
+  const fundList = useFundList();
 
   useEffect(() => {
     Promise.all([getFamilies(), getDonations(), getExpenses(), getDues()])
@@ -91,6 +99,13 @@ export default function Finance({ initialTab }: { initialTab?: Tab }) {
             <button className="btn-secondary" onClick={() => setExpenseOpen(true)}>
               <Plus className="h-4 w-4" /> Record Expense
             </button>
+            <button
+              className="btn-secondary"
+              onClick={() => setFundManagerOpen(true)}
+              title="Create or manage custom fund types"
+            >
+              <Settings2 className="h-4 w-4" /> Manage / Add Fund Type
+            </button>
           </>
         }
       />
@@ -109,23 +124,46 @@ export default function Finance({ initialTab }: { initialTab?: Tab }) {
         ))}
       </div>
 
-      {tab === 'donations' && <DonationsTab donations={donations} onViewReceipt={setReceipt} />}
+      {tab === 'donations' && (
+        <DonationsTab
+          donations={donations}
+          fundNames={fundList.allNames}
+          onViewReceipt={setReceipt}
+        />
+      )}
       {tab === 'dues' && <DuesTab dues={dues} />}
-      {tab === 'expenses' && <ExpensesTab expenses={expenses} />}
-      {tab === 'reports' && <ReportsTab donations={donations} expenses={expenses} dues={dues} />}
+      {tab === 'expenses' && (
+        <ExpensesTab expenses={expenses} fundNames={fundList.allNames} />
+      )}
+      {tab === 'reports' && (
+        <ReportsTab
+          donations={donations}
+          expenses={expenses}
+          dues={dues}
+          fundNames={fundList.allNames}
+        />
+      )}
 
       {donationOpen && (
         <DonationForm
           families={families}
           existingCount={donations.length}
+          fundList={fundList}
           onClose={() => setDonationOpen(false)}
           onSaved={handleDonationSaved}
         />
       )}
       {expenseOpen && (
         <ExpenseForm
+          fundList={fundList}
           onClose={() => setExpenseOpen(false)}
           onSaved={handleExpenseSaved}
+        />
+      )}
+      {fundManagerOpen && (
+        <FundManagerModal
+          fundList={fundList}
+          onClose={() => setFundManagerOpen(false)}
         />
       )}
       {receipt && <ReceiptModal donation={receipt} onClose={() => setReceipt(null)} />}
@@ -133,22 +171,104 @@ export default function Finance({ initialTab }: { initialTab?: Tab }) {
   );
 }
 
-function FundBadge({ fund }: { fund: Fund }) {
+// ---------- Shared fund helpers ----------
+
+function fundColor(fund: string): string {
+  return (FUND_COLORS as Record<string, string>)[fund] ?? CUSTOM_FUND_COLOR;
+}
+
+function FundBadge({ fund }: { fund: string }) {
+  const color = fundColor(fund);
   return (
     <span
       className="badge ring-1"
-      style={{ backgroundColor: FUND_COLORS[fund] + '14', color: FUND_COLORS[fund], borderColor: FUND_COLORS[fund] }}
+      style={{ backgroundColor: color + '14', color, borderColor: color }}
     >
       {fund}
     </span>
   );
 }
 
+// ---------- Pagination ----------
+
+function PaginationFooter({
+  page,
+  pageCount,
+  total,
+  onPage,
+  noun,
+  extra,
+}: {
+  page: number;
+  pageCount: number;
+  total: number;
+  onPage: (p: number) => void;
+  noun: string;
+  extra?: React.ReactNode;
+}) {
+  const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+  const to = Math.min(page * PAGE_SIZE, total);
+
+  const pages: number[] = [];
+  for (let p = 1; p <= pageCount; p++) pages.push(p);
+
+  return (
+    <div className="flex flex-col gap-3 border-t border-ivory-200 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <span className="text-xs text-slate-400">
+        Showing {from}–{to} of {total} {noun}
+      </span>
+      <div className="flex flex-wrap items-center gap-2">
+        {extra}
+        {pageCount > 1 && (
+          <div className="flex items-center gap-1">
+            <button
+              onClick={() => onPage(page - 1)}
+              disabled={page <= 1}
+              className="rounded-lg border border-ivory-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-ivory-100 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Previous
+            </button>
+            {pages.map((p) => (
+              <button
+                key={p}
+                onClick={() => onPage(p)}
+                className={`h-7 w-7 rounded-lg text-xs font-semibold transition-colors ${
+                  p === page
+                    ? 'bg-brand-700 text-white shadow-sm'
+                    : 'border border-ivory-200 text-slate-600 hover:bg-ivory-100'
+                }`}
+              >
+                {p}
+              </button>
+            ))}
+            <button
+              onClick={() => onPage(page + 1)}
+              disabled={page >= pageCount}
+              className="rounded-lg border border-ivory-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-ivory-100 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Next
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ---------- Donations tab ----------
 
-function DonationsTab({ donations, onViewReceipt }: { donations: Donation[]; onViewReceipt: (d: Donation) => void }) {
+function DonationsTab({
+  donations,
+  fundNames,
+  onViewReceipt,
+}: {
+  donations: Donation[];
+  fundNames: string[];
+  onViewReceipt: (d: Donation) => void;
+}) {
   const [query, setQuery] = useState('');
-  const [fundFilter, setFundFilter] = useState<'All' | Fund>('All');
+  const [fundFilter, setFundFilter] = useState<'All' | string>('All');
+  const [page, setPage] = useState(1);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -162,7 +282,20 @@ function DonationsTab({ donations, onViewReceipt }: { donations: Donation[]; onV
       .sort((a, b) => b.donated_at.localeCompare(a.donated_at));
   }, [donations, query, fundFilter]);
 
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount);
+  const paged = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
   const total = filtered.reduce((s, d) => s + Number(d.amount), 0);
+
+  // New search/filter resets back to page 1
+  function updateQuery(q: string) {
+    setQuery(q);
+    setPage(1);
+  }
+  function updateFundFilter(f: 'All' | string) {
+    setFundFilter(f);
+    setPage(1);
+  }
 
   return (
     <div className="space-y-4">
@@ -172,7 +305,7 @@ function DonationsTab({ donations, onViewReceipt }: { donations: Donation[]; onV
           <input
             type="search"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => updateQuery(e.target.value)}
             placeholder="Search by donor name or receipt number..."
             className="input pl-9"
           />
@@ -180,10 +313,10 @@ function DonationsTab({ donations, onViewReceipt }: { donations: Donation[]; onV
         <select
           className="input sm:w-48"
           value={fundFilter}
-          onChange={(e) => setFundFilter(e.target.value as 'All' | Fund)}
+          onChange={(e) => updateFundFilter(e.target.value)}
         >
           <option value="All">All Funds</option>
-          {FUNDS.map((f) => (
+          {fundNames.map((f) => (
             <option key={f} value={f}>{f}</option>
           ))}
         </select>
@@ -204,7 +337,7 @@ function DonationsTab({ donations, onViewReceipt }: { donations: Donation[]; onV
               </tr>
             </thead>
             <tbody className="divide-y divide-ivory-200">
-              {filtered.map((d) => (
+              {paged.map((d) => (
                 <tr key={d.id} className="hover:bg-ivory-50">
                   <td className="table-td font-mono text-xs text-slate-500">{d.receipt_no}</td>
                   <td className="table-td font-medium text-slate-800">{d.donor_name}</td>
@@ -233,10 +366,16 @@ function DonationsTab({ donations, onViewReceipt }: { donations: Donation[]; onV
             </tbody>
           </table>
         </div>
-        <div className="flex items-center justify-between border-t border-ivory-200 px-5 py-3 text-xs text-slate-400">
-          <span>Showing {filtered.length} donations</span>
-          <span className="font-semibold text-slate-600">Total: {formatINR(total)}</span>
-        </div>
+        <PaginationFooter
+          page={safePage}
+          pageCount={pageCount}
+          total={filtered.length}
+          onPage={setPage}
+          noun="donations"
+          extra={
+            <span className="text-xs font-semibold text-slate-600">Total: {formatINR(total)}</span>
+          }
+        />
       </div>
     </div>
   );
@@ -246,6 +385,7 @@ function DonationsTab({ donations, onViewReceipt }: { donations: Donation[]; onV
 
 function DuesTab({ dues }: { dues: Due[] }) {
   const [month, setMonth] = useState<number>(12);
+  const [page, setPage] = useState(1);
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   const [familyNames, setFamilyNames] = useState<Map<string, string>>(new Map());
@@ -264,6 +404,10 @@ function DuesTab({ dues }: { dues: Due[] }) {
   const collected = rows.filter((r) => r.status === 'Paid').reduce((s, r) => s + Number(r.amount), 0);
   const pending = rows.filter((r) => r.status === 'Pending').reduce((s, r) => s + Number(r.amount), 0);
 
+  const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount);
+  const paged = rows.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
   return (
     <div className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-3">
@@ -278,7 +422,10 @@ function DuesTab({ dues }: { dues: Due[] }) {
           {(monthsWithData.length ? monthsWithData : [month]).map((m) => (
             <button
               key={m}
-              onClick={() => setMonth(m)}
+              onClick={() => {
+                setMonth(m);
+                setPage(1);
+              }}
               className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
                 month === m ? 'bg-brand-700 text-white' : 'border border-ivory-200 text-slate-600 hover:bg-ivory-100'
               }`}
@@ -302,7 +449,7 @@ function DuesTab({ dues }: { dues: Due[] }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-ivory-200">
-              {rows.map((d) => (
+              {paged.map((d) => (
                 <tr key={d.id} className="hover:bg-ivory-50">
                   <td className="table-td font-medium text-slate-800">{familyNames.get(d.family_id) ?? 'Unknown family'}</td>
                   <td className="table-td text-slate-600">{MONTHS[d.month - 1]} {d.year}</td>
@@ -325,6 +472,13 @@ function DuesTab({ dues }: { dues: Due[] }) {
             </tbody>
           </table>
         </div>
+        <PaginationFooter
+          page={safePage}
+          pageCount={pageCount}
+          total={rows.length}
+          onPage={setPage}
+          noun="households"
+        />
       </div>
     </div>
   );
@@ -346,26 +500,55 @@ function SummaryCard({ label, value, tone }: { label: string; value: string; ton
 
 // ---------- Expenses tab ----------
 
-function ExpensesTab({ expenses }: { expenses: Expense[] }) {
+function ExpensesTab({ expenses, fundNames }: { expenses: Expense[]; fundNames: string[] }) {
   const [categoryFilter, setCategoryFilter] = useState<'All' | ExpenseCategory>('All');
+  const [fundFilter, setFundFilter] = useState<'All' | string>('All');
+  const [page, setPage] = useState(1);
+
   const filtered = expenses
     .filter((e) => (categoryFilter === 'All' ? true : e.category === categoryFilter))
+    .filter((e) => (fundFilter === 'All' ? true : e.fund === fundFilter))
     .sort((a, b) => b.spent_at.localeCompare(a.spent_at));
   const total = filtered.reduce((s, e) => s + Number(e.amount), 0);
+
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount);
+  const paged = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  function updateCategory(c: 'All' | ExpenseCategory) {
+    setCategoryFilter(c);
+    setPage(1);
+  }
+  function updateFundFilter(f: 'All' | string) {
+    setFundFilter(f);
+    setPage(1);
+  }
 
   return (
     <div className="space-y-4">
       <div className="card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-        <select
-          className="input sm:w-64"
-          value={categoryFilter}
-          onChange={(e) => setCategoryFilter(e.target.value as 'All' | ExpenseCategory)}
-        >
-          <option value="All">All Categories</option>
-          {EXPENSE_CATEGORIES.map((c) => (
-            <option key={c} value={c}>{c}</option>
-          ))}
-        </select>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <select
+            className="input sm:w-56"
+            value={categoryFilter}
+            onChange={(e) => updateCategory(e.target.value as 'All' | ExpenseCategory)}
+          >
+            <option value="All">All Categories</option>
+            {EXPENSE_CATEGORIES.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+          <select
+            className="input sm:w-48"
+            value={fundFilter}
+            onChange={(e) => updateFundFilter(e.target.value)}
+          >
+            <option value="All">All Funds</option>
+            {fundNames.map((f) => (
+              <option key={f} value={f}>{f}</option>
+            ))}
+          </select>
+        </div>
         <p className="text-sm font-semibold text-slate-600">Total: {formatINR(total)}</p>
       </div>
 
@@ -383,7 +566,7 @@ function ExpensesTab({ expenses }: { expenses: Expense[] }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-ivory-200">
-              {filtered.map((e) => (
+              {paged.map((e) => (
                 <tr key={e.id} className="hover:bg-ivory-50">
                   <td className="table-td whitespace-nowrap text-slate-600">{formatDate(e.spent_at)}</td>
                   <td className="table-td font-medium text-slate-800">{e.vendor_name}</td>
@@ -396,13 +579,20 @@ function ExpensesTab({ expenses }: { expenses: Expense[] }) {
               {filtered.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-4 py-12 text-center text-sm text-slate-400">
-                    No expenses recorded for this category.
+                    No expenses recorded for this filter.
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
         </div>
+        <PaginationFooter
+          page={safePage}
+          pageCount={pageCount}
+          total={filtered.length}
+          onPage={setPage}
+          noun="expenses"
+        />
       </div>
     </div>
   );
@@ -410,16 +600,32 @@ function ExpensesTab({ expenses }: { expenses: Expense[] }) {
 
 // ---------- Reports tab ----------
 
-function ReportsTab({ donations, expenses, dues }: { donations: Donation[]; expenses: Expense[]; dues: Due[] }) {
-  const fundRows = FUNDS.map((fund) => {
+function ReportsTab({
+  donations,
+  expenses,
+  dues,
+  fundNames,
+}: {
+  donations: Donation[];
+  expenses: Expense[];
+  dues: Due[];
+  fundNames: string[];
+}) {
+  const [page, setPage] = useState(1);
+
+  const fundRows = fundNames.map((fund) => {
     const don = donations.filter((d) => d.fund === fund).reduce((s, d) => s + Number(d.amount), 0);
-    const pirivu = fund === 'General'
+    const chanda = fund === 'General'
       ? dues.filter((d) => d.status === 'Paid').reduce((s, d) => s + Number(d.amount), 0)
       : 0;
-    const income = don + pirivu;
+    const income = don + chanda;
     const exp = expenses.filter((e) => e.fund === fund).reduce((s, e) => s + Number(e.amount), 0);
     return { fund, income, expense: exp, balance: income - exp };
   });
+
+  const pageCount = Math.max(1, Math.ceil(fundRows.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount);
+  const paged = fundRows.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   const exportCSV = () => {
     downloadCSV('fund-balance-summary.csv', [
@@ -448,7 +654,7 @@ function ReportsTab({ donations, expenses, dues }: { donations: Donation[]; expe
               </tr>
             </thead>
             <tbody className="divide-y divide-ivory-200">
-              {fundRows.map((r) => (
+              {paged.map((r) => (
                 <tr key={r.fund} className="hover:bg-ivory-50">
                   <td className="table-td"><FundBadge fund={r.fund} /></td>
                   <td className="table-td text-right text-emerald2-700">{formatINR(r.income)}</td>
@@ -471,8 +677,124 @@ function ReportsTab({ donations, expenses, dues }: { donations: Donation[]; expe
             </tbody>
           </table>
         </div>
+        <PaginationFooter
+          page={safePage}
+          pageCount={pageCount}
+          total={fundRows.length}
+          onPage={setPage}
+          noun="funds"
+        />
       </div>
     </div>
+  );
+}
+
+// ---------- Fund manager modal ----------
+
+function FundManagerModal({
+  fundList,
+  onClose,
+}: {
+  fundList: ReturnType<typeof useFundList>;
+  onClose: () => void;
+}) {
+  const toast = useToast();
+  const [name, setName] = useState('');
+  const [restricted, setRestricted] = useState(false);
+
+  function add() {
+    const trimmed = name.trim();
+    if (!trimmed) {
+      toast('error', 'Enter a fund name.');
+      return;
+    }
+    if (fundList.allNames.some((f) => f.toLowerCase() === trimmed.toLowerCase())) {
+      toast('error', 'A fund with this name already exists.');
+      return;
+    }
+    fundList.add(trimmed, restricted);
+    toast('success', `Fund type "${trimmed}" added.`);
+    setName('');
+    setRestricted(false);
+  }
+
+  return (
+    <Modal open onClose={onClose} title="Manage Fund Types">
+      <div className="space-y-5">
+        <div className="rounded-xl border border-ivory-200 bg-ivory-50 p-4">
+          <h4 className="mb-3 text-sm font-semibold text-slate-700">Add New Fund Type</h4>
+          <div className="space-y-3">
+            <div>
+              <label className="label">Fund Name *</label>
+              <input
+                className="input"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && add()}
+                placeholder="e.g. Library Fund, Wuzu Khana Fund"
+              />
+            </div>
+            <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-ivory-200 bg-white p-3">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 accent-[#0f5c4d]"
+                checked={restricted}
+                onChange={(e) => setRestricted(e.target.checked)}
+              />
+              <span>
+                <span className="flex items-center gap-1.5 text-sm font-medium text-slate-700">
+                  <Lock className="h-3.5 w-3.5 text-emerald2-700" /> Restricted (Shariah-compliant use only)
+                </span>
+                <span className="mt-0.5 block text-xs text-slate-400">
+                  Mark funds that must be spent only for Shariah-permitted purposes, like Zakat.
+                </span>
+              </span>
+            </label>
+            <button className="btn-primary w-full justify-center" onClick={add}>
+              <Plus className="h-4 w-4" /> Add Fund Type
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <h4 className="mb-2 text-sm font-semibold text-slate-700">Current Fund Types</h4>
+          <ul className="space-y-2">
+            {fundList.allNames.map((f) => {
+              const isCustom = fundList.custom.some((c) => c.name === f);
+              const isRestricted = fundList.restrictedNames.includes(f);
+              return (
+                <li
+                  key={f}
+                  className="flex items-center gap-3 rounded-xl border border-ivory-200 px-3 py-2.5"
+                >
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: fundColor(f) }}
+                  />
+                  <span className="flex-1 text-sm font-medium text-slate-800">{f}</span>
+                  {isRestricted && (
+                    <span className="badge bg-emerald2-50 text-emerald2-700 ring-1 ring-emerald2-100">
+                      <Lock className="mr-1 h-3 w-3" /> Restricted
+                    </span>
+                  )}
+                  {isCustom ? (
+                    <button
+                      onClick={() => fundList.remove(f)}
+                      className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600"
+                      title="Remove this custom fund type"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  ) : (
+                    <span className="badge bg-slate-100 text-slate-500 ring-1 ring-slate-200">Default</span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
@@ -481,21 +803,43 @@ function ReportsTab({ donations, expenses, dues }: { donations: Donation[]; expe
 interface DonationFormProps {
   families: Family[];
   existingCount: number;
+  fundList: ReturnType<typeof useFundList>;
   onClose: () => void;
   onSaved: (d: Donation) => void;
 }
 
-function DonationForm({ families, existingCount, onClose, onSaved }: DonationFormProps) {
+function DonationForm({ families, existingCount, fundList, onClose, onSaved }: DonationFormProps) {
   const toast = useToast();
   const [donor, setDonor] = useState('');
   const [familyId, setFamilyId] = useState('');
-  const [fund, setFund] = useState<Fund>('General');
+  const [fund, setFund] = useState('General');
   const [mode, setMode] = useState<PaymentMode>('Cash');
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [saving, setSaving] = useState(false);
+  const [inlineAdd, setInlineAdd] = useState(false);
+  const [newFundName, setNewFundName] = useState('');
+  const [newFundRestricted, setNewFundRestricted] = useState(false);
 
   const receiptNo = `MZN-${String(existingCount + 1).padStart(4, '0')}`;
+
+  function addInlineFund() {
+    const trimmed = newFundName.trim();
+    if (!trimmed) {
+      toast('error', 'Enter a fund name.');
+      return;
+    }
+    if (fundList.allNames.some((f) => f.toLowerCase() === trimmed.toLowerCase())) {
+      toast('error', 'A fund with this name already exists.');
+      return;
+    }
+    fundList.add(trimmed, newFundRestricted);
+    setFund(trimmed);
+    setNewFundName('');
+    setNewFundRestricted(false);
+    setInlineAdd(false);
+    toast('success', `Fund type "${trimmed}" added and selected.`);
+  }
 
   async function submit() {
     const amt = Number(amount);
@@ -552,13 +896,25 @@ function DonationForm({ families, existingCount, onClose, onSaved }: DonationFor
           </div>
           <div>
             <label className="label">Fund Type *</label>
-            <select className="input" value={fund} onChange={(e) => setFund(e.target.value as Fund)}>
-              {FUNDS.map((f) => (
+            <select className="input" value={fund} onChange={(e) => setFund(e.target.value)}>
+              {fundList.allNames.map((f) => (
                 <option key={f} value={f}>{f}</option>
               ))}
+              <option value="__add_new__">+ Add new fund type…</option>
             </select>
-            {fund === 'Zakat' && (
-              <p className="mt-1 text-xs text-emerald2-700">Zakat is restricted to Shariah-permitted use.</p>
+            {fund === '__add_new__' ? (
+              <InlineFundAdd
+                name={newFundName}
+                setName={setNewFundName}
+                restricted={newFundRestricted}
+                setRestricted={setNewFundRestricted}
+                onAdd={addInlineFund}
+                onCancel={() => setFund('General')}
+              />
+            ) : (
+              fundList.restrictedNames.includes(fund) && (
+                <p className="mt-1 text-xs text-emerald2-700">{fund} is restricted to Shariah-permitted use.</p>
+              )
             )}
           </div>
           <div>
@@ -584,27 +940,95 @@ function DonationForm({ families, existingCount, onClose, onSaved }: DonationFor
             {saving ? 'Saving...' : 'Save & Generate Receipt'}
           </button>
         </div>
+        {inlineAdd && null}
       </div>
     </Modal>
+  );
+}
+
+// ---------- Inline "add new fund type" block (used inside forms) ----------
+
+function InlineFundAdd({
+  name,
+  setName,
+  restricted,
+  setRestricted,
+  onAdd,
+  onCancel,
+}: {
+  name: string;
+  setName: (v: string) => void;
+  restricted: boolean;
+  setRestricted: (v: boolean) => void;
+  onAdd: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="mt-2 space-y-2 rounded-lg border border-brand-200 bg-brand-50/60 p-3">
+      <input
+        className="input"
+        autoFocus
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && onAdd()}
+        placeholder="New fund name (e.g. Library Fund)"
+      />
+      <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
+        <input
+          type="checkbox"
+          className="h-3.5 w-3.5 accent-[#0f5c4d]"
+          checked={restricted}
+          onChange={(e) => setRestricted(e.target.checked)}
+        />
+        <Lock className="h-3 w-3 text-emerald2-700" /> Restricted (Shariah-compliant use only)
+      </label>
+      <div className="flex gap-2">
+        <button className="btn-primary !py-1.5 text-xs" onClick={onAdd}>
+          <Plus className="h-3.5 w-3.5" /> Add
+        </button>
+        <button className="btn-secondary !py-1.5 text-xs" onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
   );
 }
 
 // ---------- Expense form ----------
 
 interface ExpenseFormProps {
+  fundList: ReturnType<typeof useFundList>;
   onClose: () => void;
   onSaved: (e: Expense) => void;
 }
 
-function ExpenseForm({ onClose, onSaved }: ExpenseFormProps) {
+function ExpenseForm({ fundList, onClose, onSaved }: ExpenseFormProps) {
   const toast = useToast();
   const [category, setCategory] = useState<ExpenseCategory>('Electricity');
-  const [fund, setFund] = useState<Fund>('General');
+  const [fund, setFund] = useState('General');
   const [vendor, setVendor] = useState('');
   const [mode, setMode] = useState<PaymentMode>('Cash');
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [saving, setSaving] = useState(false);
+
+  const [newFundName, setNewFundName] = useState('');
+  const [newFundRestricted, setNewFundRestricted] = useState(false);
+
+  function addInlineFund() {
+    const trimmed = newFundName.trim();
+    if (!trimmed) {
+      toast('error', 'Enter a fund name.');
+      return;
+    }
+    if (fundList.allNames.some((f) => f.toLowerCase() === trimmed.toLowerCase())) {
+      toast('error', 'A fund with this name already exists.');
+      return;
+    }
+    fundList.add(trimmed, newFundRestricted);
+    setFund(trimmed);
+    setNewFundName('');
+    setNewFundRestricted(false);
+    toast('success', `Fund type "${trimmed}" added and selected.`);
+  }
 
   async function submit() {
     const amt = Number(amount);
@@ -643,11 +1067,22 @@ function ExpenseForm({ onClose, onSaved }: ExpenseFormProps) {
           </div>
           <div>
             <label className="label">Fund Source *</label>
-            <select className="input" value={fund} onChange={(e) => setFund(e.target.value as Fund)}>
-              {FUNDS.map((f) => (
+            <select className="input" value={fund} onChange={(e) => setFund(e.target.value)}>
+              {fundList.allNames.map((f) => (
                 <option key={f} value={f}>{f}</option>
               ))}
+              <option value="__add_new__">+ Add new fund type…</option>
             </select>
+            {fund === '__add_new__' && (
+              <InlineFundAdd
+                name={newFundName}
+                setName={setNewFundName}
+                restricted={newFundRestricted}
+                setRestricted={setNewFundRestricted}
+                onAdd={addInlineFund}
+                onCancel={() => setFund('General')}
+              />
+            )}
           </div>
           <div>
             <label className="label">Vendor / Payee *</label>

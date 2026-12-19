@@ -1,4 +1,4 @@
-export type Fund = 'General' | 'Zakat' | 'Sadaqah' | 'Fitra' | 'Construction';
+export type Fund = string;
 export type PaymentMode = 'Cash' | 'UPI' | 'Bank Transfer' | 'Card';
 export type FamilyStatus = 'Active' | 'Moved/Transferred' | 'Non-Resident';
 export type StaffRole = 'Imam' | 'Muezzin' | 'Ustad' | 'Cleaner';

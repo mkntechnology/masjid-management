@@ -1,8 +1,9 @@
 // Fixed masjid id for the single-masjid deployment (future multi-masjid: per-tenant ids)
 export const MASJID_ID = '00000000-0000-0000-0000-000000000001';
 
+// Base fund types; admins can add custom fund types at runtime (stored locally).
 export const FUNDS = ['General', 'Zakat', 'Sadaqah', 'Fitra', 'Construction'] as const;
-export type Fund = (typeof FUNDS)[number];
+export type BaseFund = (typeof FUNDS)[number];
 
 export const PAYMENT_MODES = ['Cash', 'UPI', 'Bank Transfer', 'Card'] as const;
 export type PaymentMode = (typeof PAYMENT_MODES)[number];
@@ -31,13 +32,15 @@ export type UserRole = (typeof USER_ROLES)[number];
 // Roles allowed to record/edit/delete financial entries (RBAC UI gating)
 export const FINANCE_ROLES: UserRole[] = ['Super Admin', 'Treasurer'];
 
-export const FUND_COLORS: Record<Fund, string> = {
+export const FUND_COLORS: Record<BaseFund, string> = {
   General: '#0f766e',
   Zakat: '#9f0f0f',
   Sadaqah: '#b45309',
   Fitra: '#1d4ed8',
   Construction: '#a16207',
 };
+
+export const CUSTOM_FUND_COLOR = '#4fa392';
 
 export const MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
