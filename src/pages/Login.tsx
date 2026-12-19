@@ -6,7 +6,6 @@ import {
 import { useLocation } from 'wouter';
 import { useAuth, type AuthMethod } from '../lib/auth';
 import { useToast } from '../components/Toast';
-import { isSupabaseConfigured } from '../lib/supabase';
 
 export default function Login() {
   const toast = useToast();
@@ -178,7 +177,7 @@ export default function Login() {
                     type="email"
                     autoComplete="email"
                     className="input pl-9"
-                    placeholder="admin@masjidenoor.org"
+                    placeholder="Enter your email address"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && handlePasswordSignIn()}
@@ -237,7 +236,7 @@ export default function Login() {
                     type="email"
                     autoComplete="email"
                     className="input pl-9"
-                    placeholder="admin@masjidenoor.org"
+                    placeholder="Enter your email address"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                   />
@@ -277,14 +276,6 @@ export default function Login() {
                 </>
               )}
             </div>
-          )}
-
-          {/* Demo fallback admin credentials shown below the form when live auth is not connected */}
-          {!isSupabaseConfigured && (
-            <p className="mt-4 rounded-lg bg-ivory-50 px-4 py-3 text-center text-xs text-slate-500">
-              Demo access — email <span className="font-semibold text-slate-700">admin@masjidenoor.org</span>,
-              password <span className="font-semibold text-slate-700">Admin@123</span>
-            </p>
           )}
 
           <div className="mt-6 flex items-center justify-center gap-1.5 text-sm text-slate-500">

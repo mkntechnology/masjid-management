@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  MoonStar, Sun, Moon, MonitorX, Wifi, WifiOff, Loader as Loader2, Sunrise, LogIn,
+  MoonStar, Sun, Moon, Wifi, WifiOff, Loader as Loader2, Sunrise, LogIn,
 } from 'lucide-react';
+import { getDisplaySettings } from '../lib/displaySettings';
 import { useLocation } from 'wouter';
 import { getPrayerTimes, getAnnouncements, getMasjid, getSpecialSchedules } from '../lib/dataService';
 import { hijriDate, gregorianDate } from '../lib/format';
@@ -9,7 +10,8 @@ import { nextPrayerEvent, nextWaqt, formatTime12, countdownParts } from '../lib/
 import type { PrayerTime, SpecialSchedule, Announcement } from '../lib/types';
 
 export default function TvDisplay() {
-  const [dark, setDark] = useState(true);
+  const [dark, setDark] = useState(false);
+  const [displaySettings] = useState(getDisplaySettings);
   const [prayerTimes, setPrayerTimes] = useState<PrayerTime[] | null>(null);
   const [schedules, setSchedules] = useState<SpecialSchedule[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
@@ -46,6 +48,8 @@ export default function TvDisplay() {
     <TvScreen
       dark={dark}
       onToggleTheme={() => setDark((d) => !d)}
+      showRamadan={displaySettings.showRamadan}
+      showEid={displaySettings.showEid}
       masjidName={masjid.name}
       hijriOffset={masjid.hijri_offset}
       prayerTimes={prayerTimes}
@@ -58,6 +62,8 @@ export default function TvDisplay() {
 function TvScreen({
   dark,
   onToggleTheme,
+  showRamadan,
+  showEid,
   masjidName,
   hijriOffset,
   prayerTimes,
@@ -66,6 +72,8 @@ function TvScreen({
 }: {
   dark: boolean;
   onToggleTheme: () => void;
+  showRamadan: boolean;
+  showEid: boolean;
   masjidName: string;
   hijriOffset: number;
   prayerTimes: PrayerTime[];
@@ -111,9 +119,8 @@ function TvScreen({
           <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-700 shadow-lg sm:h-14 sm:w-14`}>
             <MoonStar className="h-6 w-6 text-white sm:h-8 sm:w-8" />
           </div>
-          <div className="min-w-0">
-            <h1 className={`truncate font-display text-xl font-bold sm:text-3xl ${textMain}`}>{masjidName}</h1>
-            <p className={`hidden text-sm sm:block ${textSub}`}>TV Display Mode</p>
+          <div className="flex h-full items-center">
+            <h1 className={`truncate font-display text-2xl font-bold sm:text-4xl ${textMain}`}>{masjidName}</h1>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
@@ -135,18 +142,11 @@ function TvScreen({
             <LogIn className="h-4 w-4" />
             <span className="hidden sm:inline">Login</span>
           </button>
-          <button
-            onClick={() => window.history.back()}
-            className="flex items-center gap-2 rounded-xl bg-brand-700 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-800 sm:px-4 sm:py-2.5"
-          >
-            <MonitorX className="h-4 w-4" />
-            <span className="hidden sm:inline">Exit TV Mode</span>
-          </button>
         </div>
       </div>
 
       {/* main content: stacked + scrollable on small screens, side-by-side on large */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-8 sm:py-6">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[30px] pt-4 sm:px-8 sm:pt-6">
         <div className="flex flex-col gap-4 lg:h-full lg:flex-row lg:gap-6">
           {/* left: clock + countdown */}
           <div className="flex w-full shrink-0 flex-col gap-4 lg:w-[30%] lg:min-w-0 lg:gap-6">
@@ -256,9 +256,9 @@ function TvScreen({
             )}
           </div>
 
-          {(ramadan.length > 0 || eid.length > 0) && (
+          {(showRamadan || showEid) && ramadan.length + eid.length > 0 && (
             <div className={`flex flex-col gap-4 rounded-2xl border p-4 md:flex-row md:overflow-x-auto lg:shrink-0 ${cardBg}`}>
-              {ramadan.length > 0 && (
+              {showRamadan && ramadan.length > 0 && (
                 <div className="min-w-0 flex-1">
                   <p className="mb-2 text-xs font-bold uppercase tracking-widest text-brand-600">Ramadan</p>
                   <div className="flex flex-wrap gap-x-6 gap-y-1.5">
@@ -270,7 +270,7 @@ function TvScreen({
                   </div>
                 </div>
               )}
-              {eid.length > 0 && (
+              {showEid && eid.length > 0 && (
                 <div className="min-w-0 flex-1">
                   <p className="mb-2 text-xs font-bold uppercase tracking-widest text-brand-600">Eid</p>
                   <div className="flex flex-wrap gap-x-6 gap-y-1.5">

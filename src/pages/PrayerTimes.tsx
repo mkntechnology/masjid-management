@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Moon, Sunrise, CalendarClock, Megaphone, Plus, Trash2, Save,
-  TriangleAlert as AlertTriangle, Loader as Loader2, Check, Pencil, X,
+  TriangleAlert as AlertTriangle, Loader as Loader2, Check, Pencil, X, Monitor,
 } from 'lucide-react';
 import { PageHeader } from '../components/ui';
 import { useToast } from '../components/Toast';
+import { getDisplaySettings, setDisplaySetting } from '../lib/displaySettings';
 import {
   getMasjid, getPrayerTimes, getSpecialSchedules, getAnnouncements,
   updatePrayerTime, updateSpecialSchedule, insertSpecialSchedule, deleteSpecialSchedule,
@@ -14,13 +15,14 @@ import { hijriDate, gregorianDate } from '../lib/format';
 import { formatTime12 } from '../lib/prayer';
 import type { PrayerTime, SpecialSchedule, Announcement } from '../lib/types';
 
-type Tab = 'daily' | 'ramadan' | 'eid' | 'ticker';
+type Tab = 'daily' | 'ramadan' | 'eid' | 'ticker' | 'display';
 
 const TABS: { key: Tab; label: string; icon: typeof Moon }[] = [
   { key: 'daily', label: 'Daily Schedule', icon: CalendarClock },
   { key: 'ramadan', label: 'Ramadan (Sehri/Iftar)', icon: Moon },
   { key: 'eid', label: 'Eid Prayers', icon: Sunrise },
   { key: 'ticker', label: 'TV Ticker Announcements', icon: Megaphone },
+  { key: 'display', label: 'Display Settings', icon: Monitor },
 ];
 
 export default function PrayerTimes() {
@@ -115,6 +117,7 @@ export default function PrayerTimes() {
       {tab === 'ticker' && (
         <TickerTab rows={announcements} onChange={setAnnouncements} toast={toast} />
       )}
+      {tab === 'display' && <DisplayTab toast={toast} />}
     </div>
   );
 }
@@ -516,6 +519,71 @@ function ScheduleTab({
             </tfoot>
           </table>
         </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- Home page display settings ----------
+
+function DisplayTab({ toast }: { toast: (kind: 'success' | 'error' | 'info', msg: string) => void }) {
+  const [settings, setSettings] = useState(getDisplaySettings);
+
+  function toggle(key: 'showRamadan' | 'showEid') {
+    setSettings(setDisplaySetting(key, !settings[key]));
+    toast(
+      'success',
+      settings[key]
+        ? 'Section hidden from the Home Page.'
+        : 'Section is now shown on the Home Page.',
+    );
+  }
+
+  const items: { key: 'showRamadan' | 'showEid'; title: string; description: string }[] = [
+    {
+      key: 'showRamadan',
+      title: 'Show Ramadan Schedule on Home Page',
+      description: 'Displays the Ramadan (Sehri/Iftar) schedule on the public TV Display.',
+    },
+    {
+      key: 'showEid',
+      title: 'Show Eid Schedule on Home Page',
+      description: 'Displays the Eid prayer schedule on the public TV Display.',
+    },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div className="card overflow-hidden">
+        <div className="border-b border-ivory-200 px-5 py-4">
+          <h3 className="font-semibold text-slate-800">Home Page Sections</h3>
+          <p className="text-xs text-slate-400">
+            Choose which special schedule sections appear on the public Home Page / TV Display.
+          </p>
+        </div>
+        <ul className="divide-y divide-ivory-200">
+          {items.map(({ key, title, description }) => (
+            <li key={key} className="flex items-center justify-between gap-4 px-5 py-4">
+              <div>
+                <p className="text-sm font-semibold text-slate-800">{title}</p>
+                <p className="mt-0.5 text-xs text-slate-400">{description}</p>
+              </div>
+              <button
+                onClick={() => toggle(key)}
+                title={settings[key] ? 'Shown — click to hide' : 'Hidden — click to show'}
+                className={`flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors ${
+                  settings[key] ? 'bg-brand-700' : 'bg-slate-300'
+                }`}
+              >
+                <span
+                  className={`h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                    settings[key] ? 'translate-x-5' : ''
+                  }`}
+                />
+              </button>
+            </li>
+          ))}
+        </ul>
       </div>
     </div>
   );
