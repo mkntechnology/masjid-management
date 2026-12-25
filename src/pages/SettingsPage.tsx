@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Building2, History, Save, Search,
   TriangleAlert as AlertTriangle, Loader as Loader2,
-  ShieldCheck, Eye, EyeOff,
+  ShieldCheck, Eye, EyeOff, UsersRound,
 } from 'lucide-react';
 import { PageHeader } from '../components/ui';
 import { useToast } from '../components/Toast';
 import { getMasjid, getAuditLogs, updateMasjidProfile } from '../lib/dataService';
 import { formatDateTime } from '../lib/format';
 import { hasPin, savePin, removePin } from '../lib/pinAuth';
+import UsersPermissions from '../components/UsersPermissions';
 import type { Masjid, AuditLog } from '../lib/types';
 
 const ACTION_STYLES: Record<AuditLog['action'], string> = {
@@ -19,6 +20,7 @@ const ACTION_STYLES: Record<AuditLog['action'], string> = {
 
 export default function SettingsPage() {
   const toast = useToast();
+  const [tab, setTab] = useState<'general' | 'users'>('general');
   const [masjid, setMasjid] = useState<Masjid | null>(null);
   const [logs, setLogs] = useState<AuditLog[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -62,6 +64,36 @@ export default function SettingsPage() {
     return (
       <div className="flex items-center justify-center py-24">
         <Loader2 className="h-8 w-8 animate-spin text-brand-700" />
+      </div>
+    );
+  }
+
+  if (tab === 'users') {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Settings & Audit Logs"
+          subtitle="Create staff accounts, set their 6-digit PINs, and control module access."
+        />
+        <div className="flex gap-1.5">
+          {([
+            { key: 'general', label: 'Masjid Profile & Audit' },
+            { key: 'users', label: 'Users & Permissions' },
+          ] as const).map(({ key, label }) => (
+            <button
+              key={key}
+              onClick={() => setTab(key)}
+              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+                tab === key ? 'bg-brand-700 text-white shadow-sm' : 'border border-ivory-200 text-slate-600 hover:bg-ivory-100'
+              }`}
+            >
+              {key === 'users' && <UsersRound className="h-4 w-4" />}
+              {key === 'general' && <Building2 className="h-4 w-4" />}
+              {label}
+            </button>
+          ))}
+        </div>
+        <UsersPermissions />
       </div>
     );
   }
@@ -113,6 +145,25 @@ export default function SettingsPage() {
         title="Settings & Audit Logs"
         subtitle="Masjid profile used on receipts and displays, plus the committee audit trail."
       />
+
+      <div className="flex gap-1.5">
+        {([
+          { key: 'general', label: 'Masjid Profile & Audit' },
+          { key: 'users', label: 'Users & Permissions' },
+        ] as const).map(({ key, label }) => (
+          <button
+            key={key}
+            onClick={() => setTab(key)}
+            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors ${
+              tab === key ? 'bg-brand-700 text-white shadow-sm' : 'border border-ivory-200 text-slate-600 hover:bg-ivory-100'
+            }`}
+          >
+            {key === 'users' && <UsersRound className="h-4 w-4" />}
+            {key === 'general' && <Building2 className="h-4 w-4" />}
+            {label}
+          </button>
+        ))}
+      </div>
 
       <div className="grid gap-6 xl:grid-cols-5">
         <div className="card xl:col-span-2">

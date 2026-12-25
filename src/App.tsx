@@ -7,6 +7,8 @@ import {
 import { Link, useLocation, Redirect } from 'wouter';
 import { ToastProvider } from './components/Toast';
 import { AuthProvider, useAuth } from './lib/auth';
+import { MODULES, type ModuleKey } from './lib/userStore';
+import { Ban } from 'lucide-react';
 import Dashboard from './pages/Dashboard';
 import Families from './pages/Families';
 import Finance from './pages/Finance';
@@ -41,14 +43,25 @@ function Router() {
     return <div className="flex h-screen items-center justify-center bg-ivory-50" />;
   }
 
-  if (location === '/tv-display') return <TvDisplay />;
+  if (location === '/tv-display') {
+    return auth.canAccess('tv') ? <TvDisplay /> : <AppShell />;
+  }
 
   if (location === '/login') {
-    return auth.user || auth.demo ? <Redirect to="/dashboard" /> : <Login />;
+    return auth.user || auth.demo ? <Redirect to={auth.homePath()} /> : <Login />;
   }
+
+  const moduleForPath = (path: string) =>
+    MODULES.find((m) =>
+      m.key === 'finance'
+        ? path === '/finance' || path.startsWith('/finance/')
+        : m.path === path || (m.key === 'prayer' && path === '/prayer'),
+    );
 
   if (ADMIN_PATHS.includes(location)) {
     if (!auth.user && !auth.demo) return <Redirect to="/login" />;
+    const mod = moduleForPath(location);
+    if (mod && !auth.canAccess(mod.key)) return <AppShell><AccessDenied /></AppShell>;
     return <AppShell />;
   }
 
@@ -56,22 +69,38 @@ function Router() {
   return <TvDisplay />;
 }
 
-const NAV = [
-  { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { path: '/families', label: 'Families', icon: Users },
-  { path: '/finance', label: 'Finance & Donations', icon: Wallet },
-  { path: '/prayer', label: 'Prayer Times', icon: Moon },
-  { path: '/', label: 'TV Display', icon: Tv },
-  { path: '/staff', label: 'Staff & Payroll', icon: ClipboardList },
-  { path: '/madrasah', label: 'Madrasah', icon: GraduationCap },
-  { path: '/assets', label: 'Assets & Facilities', icon: Building2 },
-  { path: '/settings', label: 'Settings & Audit', icon: Settings },
+function AccessDenied() {
+  const auth = useAuth();
+  const [, navigate] = useLocation();
+  return (
+    <div className="card mx-auto max-w-md p-10 text-center">
+      <Ban className="mx-auto mb-3 h-10 w-10 text-red-500" />
+      <p className="font-display text-xl font-bold text-slate-800">Access Denied</p>
+      <p className="mt-2 text-sm text-slate-500">You do not have permission to view this page.</p>
+      <button className="btn-primary mt-6 justify-center" onClick={() => navigate(auth.homePath())}>
+        Back to My Home Page
+      </button>
+    </div>
+  );
+}
+
+const NAV: { path: string; label: string; icon: typeof LayoutDashboard; key: ModuleKey }[] = [
+  { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, key: 'dashboard' },
+  { path: '/families', label: 'Families', icon: Users, key: 'families' },
+  { path: '/finance', label: 'Finance & Donations', icon: Wallet, key: 'finance' },
+  { path: '/prayer', label: 'Prayer Times', icon: Moon, key: 'prayer' },
+  { path: '/', label: 'TV Display', icon: Tv, key: 'tv' },
+  { path: '/staff', label: 'Staff & Payroll', icon: ClipboardList, key: 'staff' },
+  { path: '/madrasah', label: 'Madrasah', icon: GraduationCap, key: 'madrasah' },
+  { path: '/assets', label: 'Assets & Facilities', icon: Building2, key: 'assets' },
+  { path: '/settings', label: 'Settings & Audit', icon: Settings, key: 'settings' },
 ];
 
-function AppShell() {
+function AppShell({ children }: { children?: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [location] = useLocation();
+  const auth = useAuth();
 
   const page = (() => {
     switch (location) {
@@ -111,7 +140,7 @@ function AppShell() {
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto p-3">
-          {NAV.map(({ path, label, icon: Icon }) => {
+          {NAV.filter(({ key }) => auth.canAccess(key)).map(({ path, label, icon: Icon }) => {
             const active = location === path || (path === '/dashboard' && location === '');
             return (
               <Link
@@ -149,7 +178,7 @@ function AppShell() {
       {/* Main column */}
       <div className="flex min-w-0 flex-1 flex-col">
         <Header onMenu={() => setSidebarOpen(true)} />
-        <main className="mx-auto w-full max-w-[1600px] flex-1 overflow-x-hidden overflow-y-auto p-4 sm:p-6 lg:p-8">{page}</main>
+        <main className="mx-auto w-full max-w-[1600px] flex-1 overflow-x-hidden overflow-y-auto p-4 sm:p-6 lg:p-8">{children ?? page}</main>
         <Footer />
       </div>
     </div>
@@ -185,7 +214,14 @@ function Header({ onMenu }: { onMenu: () => void }) {
   const [bellOpen, setBellOpen] = useState(false);
   const [notifications, setNotifications] = useState(NOTIFICATIONS);
   const auth = useAuth();
-  const role = auth.role;
+  const displayName = auth.sessionUser?.name ?? 'Committee Admin';
+  const displayRole = auth.sessionUser?.roleLabel ?? auth.role;
+  const initials = displayName
+    .split(' ')
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
   const [, navigate] = useLocation();
 
   async function handleSignOut() {
@@ -314,11 +350,11 @@ function Header({ onMenu }: { onMenu: () => void }) {
             className="flex items-center gap-2 rounded-lg p-1.5 hover:bg-ivory-100"
           >
             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-100 text-sm font-bold text-brand-700">
-              SA
+              {initials || 'SA'}
             </div>
             <div className="hidden text-left md:block">
-              <p className="text-sm font-semibold leading-tight text-slate-700">Committee Admin</p>
-              <p className="text-xs leading-tight text-slate-400">{role}</p>
+              <p className="text-sm font-semibold leading-tight text-slate-700">{displayName}</p>
+              <p className="text-xs leading-tight text-slate-400">{displayRole}</p>
             </div>
             <ChevronDown className="hidden h-4 w-4 text-slate-400 md:block" />
           </button>
@@ -328,12 +364,14 @@ function Header({ onMenu }: { onMenu: () => void }) {
               <div className="fixed inset-0 z-10" onClick={() => setProfileOpen(false)} />
               <div className="absolute right-0 z-20 mt-2 w-56 rounded-xl border border-ivory-200 bg-white py-1.5 shadow-lg">
                 <div className="border-b border-slate-100 px-4 py-2">
-                  <p className="text-sm font-semibold text-slate-700">Committee Admin</p>
-                  <p className="text-xs text-slate-400">admin@masjidenoor.org</p>
+                  <p className="text-sm font-semibold text-slate-700">{displayName}</p>
+                  <p className="text-xs text-slate-400">{auth.sessionUser?.email ?? 'admin@masjidenoor.org'}</p>
                 </div>
-                <button className="flex w-full items-center gap-2 px-4 py-2 text-sm text-slate-600 hover:bg-ivory-100">
-                  <Plus className="h-4 w-4" /> Switch Role
-                </button>
+                {auth.isSuperAdmin && (
+                  <button className="flex w-full items-center gap-2 px-4 py-2 text-sm text-slate-600 hover:bg-ivory-100">
+                    <Plus className="h-4 w-4" /> Switch Role
+                  </button>
+                )}
                 <button
                   onClick={handleSignOut}
                   className="flex w-full items-center gap-2 px-4 py-2 text-sm text-red-600 hover:bg-red-50"

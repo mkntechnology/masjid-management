@@ -143,7 +143,7 @@ export default function Login() {
     setBusy(true);
     try {
       await auth.signInWithPin(entered);
-      navigate('/dashboard');
+      navigate(auth.homePath());
     } catch (e) {
       setPinError(e instanceof Error ? e.message : 'Sign in failed.');
     } finally {
@@ -197,7 +197,7 @@ export default function Login() {
     try {
       await auth.completePinReset(pinStr);
       toast('success', 'New PIN saved. You are signed in.');
-      navigate('/dashboard');
+      navigate(auth.homePath());
     } catch (e) {
       toast('error', e instanceof Error ? e.message : 'Could not save the new PIN.');
     } finally {

@@ -6,7 +6,7 @@ function toHex(buf: ArrayBuffer): string {
     .join('');
 }
 
-async function hashPin(pin: string): Promise<string> {
+export async function hashPin(pin: string): Promise<string> {
   const salted = `masjid-pin:${pin}`;
   try {
     const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salted));
