@@ -1,9 +1,8 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { supabase, isSupabaseConfigured } from './supabase';
+import { verifyPin, hasPin, savePin } from './pinAuth';
 import type { UserRole } from './types';
-
-export type AuthMethod = 'password' | 'otp';
 
 export interface AuthContextValue {
   user: User | null;
@@ -11,8 +10,12 @@ export interface AuthContextValue {
   /** True when signed in via the built-in demo mode (no live Supabase auth). */
   demo: boolean;
   loading: boolean;
-  signInWithPassword: (email: string, password: string) => Promise<void>;
-  signInWithOtp: (email: string) => Promise<void>;
+  signInWithPin: (pin: string) => Promise<void>;
+  /** Sends a login OTP. Returns the code only in demo/fallback mode (no real email). */
+  sendLoginOtp: (email: string) => Promise<string | null>;
+  verifyLoginOtp: (email: string, code: string) => Promise<void>;
+  /** Saves a new PIN after a verified OTP reset and signs the admin in. */
+  completePinReset: (pin: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -30,6 +33,8 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [demo, setDemo] = useState(false);
+  const pendingOtp = useRef<{ email: string; code: string } | null>(null);
+  const otpVerifiedEmail = useRef<string | null>(null);
   const [role, setRole] = useState<UserRole>(FALLBACK_ADMIN.role);
   const [loading, setLoading] = useState(true);
 
@@ -55,31 +60,53 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setRole(selectedRole);
   }
 
-  async function signInWithPassword(email: string, password: string) {
-    if (!isSupabaseConfigured) {
-      if (
-        email.trim().toLowerCase() === FALLBACK_ADMIN.email &&
-        password === FALLBACK_ADMIN.password
-      ) {
-        startDemoSession(FALLBACK_ADMIN.role);
-        return;
-      }
-      throw new Error('Invalid email or password.');
+  async function signInWithPin(pin: string) {
+    if (!hasPin()) throw new Error('PIN_NOT_SET');
+    if (await verifyPin(pin)) {
+      startDemoSession(FALLBACK_ADMIN.role);
+      return;
     }
-    const r = await supabase.auth.signInWithPassword({ email, password });
-    if (r.error) throw new Error(r.error.message);
+    throw new Error('Invalid 6-digit PIN');
   }
 
-  async function signInWithOtp(email: string) {
+  async function sendLoginOtp(email: string): Promise<string | null> {
     if (!isSupabaseConfigured) {
-      if (email.trim().toLowerCase() === FALLBACK_ADMIN.email) {
-        startDemoSession(FALLBACK_ADMIN.role);
-        return;
+      if (email.trim().toLowerCase() !== FALLBACK_ADMIN.email) {
+        throw new Error('No admin account found for this email.');
       }
-      throw new Error('No admin account found for this email.');
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      pendingOtp.current = { email: email.trim().toLowerCase(), code };
+      // Demo/fallback mode: no real email is delivered; the caller shows the code.
+      return code;
     }
     const r = await supabase.auth.signInWithOtp({ email });
     if (r.error) throw new Error(r.error.message);
+    return null;
+  }
+
+  async function verifyLoginOtp(email: string, code: string) {
+    if (!isSupabaseConfigured) {
+      const pending = pendingOtp.current;
+      if (!pending || pending.email !== email.trim().toLowerCase()) {
+        throw new Error('No verification code was sent to this email. Please request a new code.');
+      }
+      if (pending.code !== code) throw new Error('Invalid verification code.');
+      pendingOtp.current = null;
+      otpVerifiedEmail.current = email.trim().toLowerCase();
+      return;
+    }
+    const r = await supabase.auth.verifyOtp({ email, token: code, type: 'email' });
+    if (r.error) throw new Error(r.error.message);
+    otpVerifiedEmail.current = email.trim().toLowerCase();
+  }
+
+  async function completePinReset(pin: string) {
+    if (!otpVerifiedEmail.current) {
+      throw new Error('Verify your email with the 6-digit code before setting a new PIN.');
+    }
+    await savePin(pin);
+    otpVerifiedEmail.current = null;
+    startDemoSession(FALLBACK_ADMIN.role);
   }
 
   async function signOut() {
@@ -99,8 +126,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     role: demo ? role : FALLBACK_ADMIN.role,
     demo,
     loading,
-    signInWithPassword,
-    signInWithOtp,
+    signInWithPin,
+    sendLoginOtp,
+    verifyLoginOtp,
+    completePinReset,
     signOut,
   };
 

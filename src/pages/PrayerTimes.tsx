@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Moon, Sunrise, CalendarClock, Megaphone, Plus, Trash2, Save,
+  Moon, Sunrise, CalendarClock, Megaphone, Plus, Trash2, Save, CalendarDays,
   TriangleAlert as AlertTriangle, Loader as Loader2, Check, Pencil, X, Monitor,
 } from 'lucide-react';
 import { PageHeader } from '../components/ui';
@@ -13,12 +13,16 @@ import {
 } from '../lib/dataService';
 import { hijriDate, gregorianDate } from '../lib/format';
 import { formatTime12 } from '../lib/prayer';
+import {
+  generateBulkRows, toISODate, useBulkSchedule, type BulkDay,
+} from '../lib/bulkSchedule';
 import type { PrayerTime, SpecialSchedule, Announcement } from '../lib/types';
 
-type Tab = 'daily' | 'ramadan' | 'eid' | 'ticker' | 'display';
+type Tab = 'daily' | 'bulk' | 'ramadan' | 'eid' | 'ticker' | 'display';
 
 const TABS: { key: Tab; label: string; icon: typeof Moon }[] = [
   { key: 'daily', label: 'Daily Schedule', icon: CalendarClock },
+  { key: 'bulk', label: '30-Day Schedule', icon: CalendarDays },
   { key: 'ramadan', label: 'Ramadan (Sehri/Iftar)', icon: Moon },
   { key: 'eid', label: 'Eid Prayers', icon: Sunrise },
   { key: 'ticker', label: 'TV Ticker Announcements', icon: Megaphone },
@@ -95,6 +99,14 @@ export default function PrayerTimes() {
             setPrayerTimes((prev) => (prev ? prev.map((x) => (x.id === p.id ? p : x)) : prev))
           }
           onOffsetSaved={(off) => setMasjid({ ...masjid, hijri_offset: off })}
+          toast={toast}
+        />
+      )}
+      {tab === 'bulk' && (
+        <BulkScheduleTab
+          waqts={waqts}
+          jumah={prayerTimes.find((p) => p.kind === 'jumah')}
+          sunrise={prayerTimes.find((p) => p.kind === 'sunrise')}
           toast={toast}
         />
       )}
@@ -324,6 +336,228 @@ function DailyTab({
               </div>
             );
           })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- 30-Day bulk schedule ----------
+
+const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MIDDAY_FIELDS: { key: 'dhuhr' | 'jumah'; sub: [string, string] }[] = [
+  { key: 'dhuhr', sub: ['Adhan', 'Iqamah'] },
+  { key: 'jumah', sub: ['Adhan', 'Khutbah'] },
+];
+
+function BulkScheduleTab({
+  waqts,
+  jumah,
+  sunrise,
+  toast,
+}: {
+  waqts: PrayerTime[];
+  jumah: PrayerTime | undefined;
+  sunrise: PrayerTime | undefined;
+  toast: (kind: 'success' | 'error' | 'info', msg: string) => void;
+}) {
+  const saved = useBulkSchedule();
+  const [startDate, setStartDate] = useState(toISODate(new Date()));
+  const [numDays, setNumDays] = useState(30);
+  const [rows, setRows] = useState<BulkDay[]>(() =>
+    generateBulkRows(toISODate(new Date()), 30, waqts, jumah, sunrise),
+  );
+  const [editingDate, setEditingDate] = useState<string | null>(null);
+  const [draft, setDraft] = useState<BulkDay | null>(null);
+
+  function regenerate(start: string, count: number) {
+    setRows(generateBulkRows(start, count, waqts, jumah, sunrise));
+  }
+
+  function startEdit(day: BulkDay) {
+    setEditingDate(day.date);
+    setDraft({ ...day });
+  }
+
+  function saveEdit() {
+    if (!draft) return;
+    setRows((prev) => prev.map((d) => (d.date === editingDate ? draft : d)));
+    setEditingDate(null);
+    setDraft(null);
+  }
+
+  function saveSchedule() {
+    saved.save(rows);
+    toast('success', `Saved ${rows.length}-day schedule. Home Page and TV Display now follow it.`);
+  }
+
+  function clearSchedule() {
+    saved.clear();
+    toast('info', 'Saved schedule cleared. Daily Schedule timings are used again.');
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="card p-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <div>
+              <label className="label">Start Date</label>
+              <input
+                type="date"
+                className="input sm:w-44"
+                value={startDate}
+                onChange={(e) => {
+                  setStartDate(e.target.value);
+                  if (e.target.value) regenerate(e.target.value, numDays);
+                }}
+              />
+            </div>
+            <div>
+              <label className="label">Number of Days (max 30)</label>
+              <select
+                className="input sm:w-36"
+                value={numDays}
+                onChange={(e) => {
+                  const n = Math.min(30, Math.max(1, Number(e.target.value)));
+                  setNumDays(n);
+                  regenerate(startDate, n);
+                }}
+              >
+                {Array.from({ length: 30 }, (_, i) => i + 1).map((n) => (
+                  <option key={n} value={n}>{n} day{n > 1 ? 's' : ''}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <button className="btn-secondary" onClick={clearSchedule} disabled={saved.days.length === 0}>
+              <Trash2 className="h-4 w-4" /> Clear Saved
+            </button>
+            <button className="btn-primary" onClick={saveSchedule}>
+              <Save className="h-4 w-4" /> Save 30-Day Schedule
+            </button>
+          </div>
+        </div>
+        <p className="mt-3 text-xs text-slate-400">
+          Timings come from your Daily Schedule. Fridays automatically use the Jumu'ah timings
+          (Adhan &amp; Khutbah/Jamath) instead of Dhuhr. Currently saved: {saved.days.length} day{saved.days.length === 1 ? '' : 's'}.
+        </p>
+      </div>
+
+      <div className="card overflow-hidden">
+        <div className="border-b border-ivory-200 px-5 py-4">
+          <h3 className="font-semibold text-slate-800">Schedule Preview</h3>
+          <p className="text-xs text-slate-400">Edit any date's timings before saving, if needed.</p>
+        </div>
+        <div className="max-h-[32rem] overflow-y-auto">
+          <table className="w-full">
+            <thead className="sticky top-0 z-10 bg-ivory-50 shadow-[0_1px_0_0_#e7e5e4]">
+              <tr>
+                <th className="table-th">Date</th>
+                <th className="table-th">Day</th>
+                <th className="table-th">Fajr</th>
+                <th className="table-th">Dhuhr / Jumu'ah</th>
+                <th className="table-th">Asr</th>
+                <th className="table-th">Maghrib</th>
+                <th className="table-th">Isha</th>
+                <th className="table-th">Sunrise</th>
+                <th className="table-th text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-ivory-200">
+              {rows.map((day) => {
+                const date = new Date(day.date + 'T00:00:00');
+                const isFriday = date.getDay() === 5;
+                if (editingDate === day.date && draft) {
+                  const timeField = (
+                    value: string,
+                    onChange: (v: string) => void,
+                  ) => (
+                    <input
+                      type="time"
+                      className="input w-24 px-2"
+                      value={value}
+                      onChange={(e) => onChange(e.target.value)}
+                    />
+                  );
+                  return (
+                    <tr key={day.date} className="bg-brand-50/50">
+                      <td className="table-td whitespace-nowrap font-mono text-xs">{day.date}</td>
+                      <td className="table-td">{DAY_LABELS[date.getDay()]}</td>
+                      <td className="table-td">
+                        {timeField(draft.fajr.adhan, (v) => setDraft({ ...draft, fajr: { ...draft.fajr, adhan: v } }))}
+                      </td>
+                      {MIDDAY_FIELDS.filter((f) => f.key === (isFriday ? 'jumah' : 'dhuhr')).map(({ key, sub }) => (
+                        <td key={key} className="table-td">
+                          <div className="flex items-center gap-1">
+                            {timeField(draft[key].adhan, (v) => setDraft({ ...draft, [key]: { ...draft[key], adhan: v } }))}
+                            {timeField(draft[key].iqamah, (v) => setDraft({ ...draft, [key]: { ...draft[key], iqamah: v } }))}
+                          </div>
+                          <p className="mt-0.5 text-[10px] text-slate-400">{sub[0]} / {sub[1]}</p>
+                        </td>
+                      ))}
+                      <td className="table-td">
+                        {timeField(draft.asr.adhan, (v) => setDraft({ ...draft, asr: { ...draft.asr, adhan: v } }))}
+                      </td>
+                      <td className="table-td">
+                        {timeField(draft.maghrib.adhan, (v) => setDraft({ ...draft, maghrib: { ...draft.maghrib, adhan: v } }))}
+                      </td>
+                      <td className="table-td">
+                        {timeField(draft.isha.adhan, (v) => setDraft({ ...draft, isha: { ...draft.isha, adhan: v } }))}
+                      </td>
+                      <td className="table-td">
+                        {timeField(draft.sunrise, (v) => setDraft({ ...draft, sunrise: v }))}
+                      </td>
+                      <td className="table-td text-right">
+                        <div className="flex justify-end gap-1">
+                          <button className="rounded-lg p-2 text-brand-700 hover:bg-brand-50" title="Save" onClick={saveEdit}>
+                            <Check className="h-4 w-4" />
+                          </button>
+                          <button
+                            className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"
+                            title="Cancel"
+                            onClick={() => { setEditingDate(null); setDraft(null); }}
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                }
+                return (
+                  <tr key={day.date} className={`hover:bg-ivory-50 ${isFriday ? 'bg-brand-50/40' : ''}`}>
+                    <td className="table-td whitespace-nowrap font-mono text-xs">{day.date}</td>
+                    <td className="table-td">{DAY_LABELS[date.getDay()]}</td>
+                    <td className="table-td whitespace-nowrap">{formatTime12(day.fajr.iqamah || day.fajr.adhan)}</td>
+                    <td className="table-td whitespace-nowrap">
+                      {isFriday ? (
+                        <span className="badge bg-brand-700 text-white">
+                          Jumu'ah {formatTime12(day.jumah.adhan)} / {formatTime12(day.jumah.iqamah)}
+                        </span>
+                      ) : (
+                        <>{formatTime12(day.dhuhr.adhan)} / {formatTime12(day.dhuhr.iqamah)}</>
+                      )}
+                    </td>
+                    <td className="table-td whitespace-nowrap">{formatTime12(day.asr.adhan)}</td>
+                    <td className="table-td whitespace-nowrap">{formatTime12(day.maghrib.adhan)}</td>
+                    <td className="table-td whitespace-nowrap">{formatTime12(day.isha.adhan)}</td>
+                    <td className="table-td whitespace-nowrap">{formatTime12(day.sunrise)}</td>
+                    <td className="table-td text-right">
+                      <button
+                        className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-brand-50 hover:text-brand-700"
+                        title="Edit this date"
+                        onClick={() => startEdit(day)}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       </div>
     </div>

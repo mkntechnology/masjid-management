@@ -3,16 +3,21 @@ import { Users, Wallet, TriangleAlert as AlertTriangle, Landmark, TrendingUp, Tr
 import { Link } from 'wouter';
 import { getDashboardData, type DashboardSnapshot } from '../lib/dataService';
 import { formatINR, formatDate, hijriDate, gregorianDate } from '../lib/format';
-import { FUND_COLORS } from '../lib/constants';
+import { FUND_COLORS, CUSTOM_FUND_COLOR } from '../lib/constants';
+import { useFundList, type FundEntry } from '../lib/customFunds';
 import { prayerTimes as mockPrayerTimes } from '../lib/mockData';
-import type { Donation, Expense, Fund } from '../lib/types';
+import { applyBulkDay, readBulkSchedule, toISODate } from '../lib/bulkSchedule';
+import type { Donation, Expense } from '../lib/types';
 
-const FUNDS: Fund[] = ['General', 'Zakat', 'Sadaqah', 'Fitra', 'Construction'];
+const fundColor = (fund: string): string =>
+  (FUND_COLORS as Record<string, string>)[fund] ?? CUSTOM_FUND_COLOR;
+
 const MONTHS_SHORT = ['Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 export default function Dashboard() {
   const [data, setData] = useState<DashboardSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const fundList = useFundList();
 
   useEffect(() => {
     getDashboardData().then(setData).catch((e) => setError(e.message));
@@ -46,10 +51,10 @@ export default function Dashboard() {
 
       <WelcomeBanner />
       <KpiCards data={data} />
-      <FundBalanceCards donations={data.donations} expenses={data.expenses} />
+      <FundBalanceCards funds={fundList.all} donations={data.donations} expenses={data.expenses} />
       <div className="grid gap-6 lg:grid-cols-5">
         <IncomeExpenseChart donations={data.donations} expenses={data.expenses} />
-        <FundDonut donations={data.donations} />
+        <FundDonut funds={fundList.all} donations={data.donations} />
       </div>
       <QuickActions />
       <RecentTransactions donations={data.donations} expenses={data.expenses} />
@@ -65,7 +70,9 @@ function WelcomeBanner() {
   }, []);
 
   const nextPrayer = useMemo(() => {
-    const waqts = mockPrayerTimes
+    const bulk = readBulkSchedule();
+    const times = bulk.length ? applyBulkDay(mockPrayerTimes, now, bulk) : mockPrayerTimes;
+    const waqts = times
       .filter((p) => p.iqamah)
       .map((p) => ({ name: p.prayer, time: p.iqamah! }))
       .sort((a, b) => a.time.localeCompare(b.time));
@@ -75,7 +82,8 @@ function WelcomeBanner() {
       if (h * 60 + m > nowMin) return { ...w, inMin: h * 60 + m - nowMin };
     }
     return null;
-  }, [now]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [now, toISODate(now)]);
 
   const hrs = nextPrayer ? Math.floor(nextPrayer.inMin / 60) : 0;
   const mins = nextPrayer ? nextPrayer.inMin % 60 : 0;
@@ -164,26 +172,28 @@ function KpiCards({ data }: { data: DashboardSnapshot }) {
   );
 }
 
-function FundBalanceCards({ donations, expenses }: { donations: Donation[]; expenses: Expense[] }) {
-  const byFund = FUNDS.map((fund) => {
-    const inc = donations.filter((d) => d.fund === fund).reduce((s, d) => s + Number(d.amount), 0);
-    const exp = expenses.filter((e) => e.fund === fund).reduce((s, e) => s + Number(e.amount), 0);
-    return { fund, income: inc, expense: exp, balance: inc - exp };
+function FundBalanceCards({ funds, donations, expenses }: { funds: FundEntry[]; donations: Donation[]; expenses: Expense[] }) {
+  const byFund = funds.map((entry) => {
+    // Count amounts tagged with either the current name or the original built-in name.
+    const matches = (fund: string) => fund === entry.name || (entry.base !== null && fund === entry.base);
+    const inc = donations.filter((d) => matches(d.fund)).reduce((s, d) => s + Number(d.amount), 0);
+    const exp = expenses.filter((e) => matches(e.fund)).reduce((s, e) => s + Number(e.amount), 0);
+    return { entry, income: inc, expense: exp, balance: inc - exp };
   });
 
   return (
     <div>
       <h2 className="mb-3 font-display text-sm font-semibold uppercase tracking-wide text-slate-500">Fund Balances</h2>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
-        {byFund.map(({ fund, balance, income, expense }) => (
-          <div key={fund} className="card relative overflow-hidden p-5">
-            <div className="absolute inset-x-0 top-0 h-1" style={{ backgroundColor: FUND_COLORS[fund] }} />
+        {byFund.map(({ entry, balance, income, expense }) => (
+          <div key={entry.base ?? entry.name} className="card relative overflow-hidden p-5">
+            <div className="absolute inset-x-0 top-0 h-1" style={{ backgroundColor: fundColor(entry.base ?? entry.name) }} />
             <div className="pt-1">
               <div className="flex items-start justify-between gap-2">
                 <p className="text-sm font-medium text-slate-500">
-                  {fund === 'General' ? 'General Masjid Fund' : fund === 'Fitra' ? 'Fitra Fund' : `${fund} Fund`}
+                  {entry.name === 'General' ? 'General Masjid Fund' : entry.name === 'Fitra' ? 'Fitra Fund' : `${entry.name} Fund`}
                 </p>
-                {fund === 'Zakat' && (
+                {entry.restricted && (
                   <span
                     title="Zakat is restricted and must be used only for Shariah-permitted purposes"
                     className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald2-50 px-2 py-0.5 text-[10px] font-semibold text-emerald2-700 ring-1 ring-emerald2-100"
@@ -270,20 +280,23 @@ function IncomeExpenseChart({ donations, expenses }: { donations: Donation[]; ex
   );
 }
 
-function FundDonut({ donations }: { donations: Donation[] }) {
-  const totals = FUNDS.map((f) => ({
-    fund: f,
-    value: donations.filter((d) => d.fund === f).reduce((s, d) => s + Number(d.amount), 0),
+function FundDonut({ funds, donations }: { funds: FundEntry[]; donations: Donation[] }) {
+  const totals = funds.map((entry) => ({
+    name: entry.name,
+    id: entry.base ?? entry.name,
+    value: donations
+      .filter((d) => d.fund === entry.name || (entry.base !== null && d.fund === entry.base))
+      .reduce((s, d) => s + Number(d.amount), 0),
   }));
   const total = totals.reduce((s, t) => s + t.value, 0) || 1;
 
   // conic-gradient donut
   let acc = 0;
-  const stops = totals.map(({ fund, value }) => {
+  const stops = totals.map(({ id, value }) => {
     const from = (acc / total) * 360;
     acc += value;
     const to = (acc / total) * 360;
-    return `${FUND_COLORS[fund]} ${from}deg ${to}deg`;
+    return `${fundColor(id)} ${from}deg ${to}deg`;
   });
 
   return (
@@ -300,10 +313,10 @@ function FundDonut({ donations }: { donations: Donation[] }) {
           </div>
         </div>
         <ul className="flex-1 space-y-2">
-          {totals.map(({ fund, value }) => (
-            <li key={fund} className="flex items-center gap-2 text-sm">
-              <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: FUND_COLORS[fund] }} />
-              <span className="flex-1 text-slate-600">{fund}</span>
+          {totals.map(({ id, name, value }) => (
+            <li key={id} className="flex items-center gap-2 text-sm">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: fundColor(id) }} />
+              <span className="flex-1 text-slate-600">{name}</span>
               <span className="font-semibold text-slate-800">{formatINR(value)}</span>
             </li>
           ))}

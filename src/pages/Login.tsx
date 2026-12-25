@@ -1,41 +1,151 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
-  MoonStar, Mail, Lock, Eye, EyeOff, ShieldCheck, Users, Tv,
-  ArrowLeft, Loader as Loader2, X, KeyRound, LogIn,
+  MoonStar, Mail, ShieldCheck, Eye, EyeOff, Users, Tv, ArrowLeft,
+  Loader as Loader2, KeyRound, LogIn, Delete, CheckCircle2,
 } from 'lucide-react';
 import { useLocation } from 'wouter';
-import { useAuth, type AuthMethod } from '../lib/auth';
+import { useAuth } from '../lib/auth';
+import { hasPin } from '../lib/pinAuth';
 import { useToast } from '../components/Toast';
+
+type Step = 'pin' | 'email' | 'otp' | 'newPin';
 
 export default function Login() {
   const toast = useToast();
   const auth = useAuth();
   const [, navigate] = useLocation();
 
-  const [method, setMethod] = useState<AuthMethod>('password');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [otpSent, setOtpSent] = useState(false);
-  const [otp, setOtp] = useState('');
+  const [step, setStep] = useState<Step>('pin');
   const [busy, setBusy] = useState(false);
-  const [resetOpen, setResetOpen] = useState(false);
-  const [resetEmail, setResetEmail] = useState('');
-  const [resetSent, setResetSent] = useState(false);
+
+  // PIN sign-in state
+  const [pin, setPin] = useState<string[]>(Array(6).fill(''));
+  const [showPin, setShowPin] = useState(false);
+  const [pinError, setPinError] = useState<string | null>(null);
+  const pinRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const pinConfigured = hasPin();
+
+  // Forgot PIN flow state
+  const [email, setEmail] = useState('');
+  const [otp, setOtp] = useState<string[]>(Array(6).fill(''));
+  const [demoCode, setDemoCode] = useState<string | null>(null);
+  const [otpError, setOtpError] = useState<string | null>(null);
+  const [otpVerified, setOtpVerified] = useState(false);
+  const [newPin, setNewPin] = useState<string[]>(Array(6).fill(''));
+  const [confirmPin, setConfirmPin] = useState<string[]>(Array(6).fill(''));
+  const [showNewPin, setShowNewPin] = useState(false);
+  const otpRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const newPinRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const confirmPinRefs = useRef<(HTMLInputElement | null)[]>([]);
+
+  useEffect(() => {
+    const target =
+      step === 'pin' ? pinRefs : step === 'email' ? otpRefs : step === 'otp' ? otpRefs : newPinRefs;
+    target.current![0]?.focus();
+  }, [step]);
 
   function validEmail(v: string): boolean {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
   }
 
-  async function handlePasswordSignIn() {
-    if (!validEmail(email)) return toast('error', 'Enter a valid email address.');
-    if (!password) return toast('error', 'Enter your password.');
+  function setDigit(
+    refs: React.RefObject<(HTMLInputElement | null)[]>,
+    setter: React.Dispatch<React.SetStateAction<string[]>>,
+    clearError: () => void,
+  ) {
+    return (index: number, value: string) => {
+      const digits = value.replace(/\D/g, '');
+      clearError();
+      setter((prev) => {
+        const next = [...prev];
+        if (!digits) return next;
+        for (let i = 0; i < digits.length && index + i < 6; i++) next[index + i] = digits[i];
+        refs.current![Math.min(index + digits.length, 5)]?.focus();
+        return next;
+      });
+    };
+  }
+
+  function makeDigitKeyDown(
+    refs: React.RefObject<(HTMLInputElement | null)[]>,
+    setter: React.Dispatch<React.SetStateAction<string[]>>,
+    clearError: () => void,
+  ) {
+    return (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === 'Backspace') {
+        e.preventDefault();
+        clearError();
+        setter((prev) => {
+          const next = [...prev];
+          if (next[index]) {
+            next[index] = '';
+          } else if (index > 0) {
+            next[index - 1] = '';
+            refs.current![index - 1]?.focus();
+          }
+          return next;
+        });
+      } else if (e.key === 'ArrowLeft' && index > 0) {
+        e.preventDefault();
+        refs.current![index - 1]?.focus();
+      } else if (e.key === 'ArrowRight' && index < 5) {
+        e.preventDefault();
+        refs.current![index + 1]?.focus();
+      }
+    };
+  }
+
+  const setPinDigit = setDigit(pinRefs, setPin, () => setPinError(null));
+  const setOtpDigit = setDigit(otpRefs, setOtp, () => setOtpError(null));
+  const setNewPinDigit = setDigit(newPinRefs, setNewPin, () => {});
+  const setConfirmPinDigit = setDigit(confirmPinRefs, setConfirmPin, () => {});
+  const pinKeyDown = makeDigitKeyDown(pinRefs, setPin, () => setPinError(null));
+  const otpKeyDown = makeDigitKeyDown(otpRefs, setOtp, () => setOtpError(null));
+  const newPinKeyDown = makeDigitKeyDown(newPinRefs, setNewPin, () => {});
+  const confirmPinKeyDown = makeDigitKeyDown(confirmPinRefs, setConfirmPin, () => {});
+
+  function makePasteHandler(
+    setter: React.Dispatch<React.SetStateAction<string[]>>,
+    refs: React.RefObject<(HTMLInputElement | null)[]>,
+    clearError?: () => void,
+  ) {
+    return (index: number, e: React.ClipboardEvent<HTMLInputElement>) => {
+      e.preventDefault();
+      const digits = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+      if (!digits) return;
+      clearError?.();
+      setter((prev) => {
+        const next = [...prev];
+        for (let i = 0; i < digits.length; i++) next[index + i] = digits[i];
+        return next;
+      });
+      refs.current![Math.min(index + digits.length, 5)]?.focus();
+    };
+  }
+
+  const pinPaste = makePasteHandler(setPin, pinRefs, () => setPinError(null));
+  const otpPaste = makePasteHandler(setOtp, otpRefs, () => setOtpError(null));
+  const newPinPaste = makePasteHandler(setNewPin, newPinRefs);
+  const confirmPinPaste = makePasteHandler(setConfirmPin, confirmPinRefs);
+
+  function resetPinBoxes() {
+    setPin(Array(6).fill(''));
+    pinRefs.current[0]?.focus();
+  }
+
+  async function handlePinSignIn() {
+    const entered = pin.join('');
+    if (entered.length !== 6) return setPinError('Enter all 6 digits.');
+    if (!pinConfigured) {
+      setPinError('No PIN configured yet. Use Forgot PIN below to set one with your admin email.');
+      return;
+    }
     setBusy(true);
     try {
-      await auth.signInWithPassword(email.trim(), password);
+      await auth.signInWithPin(entered);
       navigate('/dashboard');
     } catch (e) {
-      toast('error', e instanceof Error ? e.message : 'Sign in failed.');
+      setPinError(e instanceof Error ? e.message : 'Sign in failed.');
     } finally {
       setBusy(false);
     }
@@ -44,10 +154,13 @@ export default function Login() {
   async function handleSendOtp() {
     if (!validEmail(email)) return toast('error', 'Enter a valid email address.');
     setBusy(true);
+    setOtpError(null);
     try {
-      await auth.signInWithOtp(email.trim());
-      setOtpSent(true);
-      toast('success', 'A 6-digit code was sent to your email.');
+      const code = await auth.sendLoginOtp(email.trim());
+      setDemoCode(code);
+      setOtp(Array(6).fill(''));
+      setStep('otp');
+      toast('success', code ? 'Demo code generated below.' : 'A 6-digit code was sent to your email.');
     } catch (e) {
       toast('error', e instanceof Error ? e.message : 'Could not send the code.');
     } finally {
@@ -56,29 +169,78 @@ export default function Login() {
   }
 
   async function handleVerifyOtp() {
-    if (otp.replace(/\D/g, '').length !== 6) return toast('error', 'Enter the 6-digit code.');
+    const code = otp.join('');
+    if (code.length !== 6) return setOtpError('Enter the 6-digit code.');
     setBusy(true);
+    setOtpError(null);
     try {
-      await auth.signInWithPassword(email.trim(), '');
-      navigate('/dashboard');
+      await auth.verifyLoginOtp(email.trim(), code);
+      setOtpVerified(true);
+      setNewPin(Array(6).fill(''));
+      setConfirmPin(Array(6).fill(''));
+      setStep('newPin');
     } catch (e) {
-      toast('error', e instanceof Error ? e.message : 'Could not verify the code.');
+      setOtpError(e instanceof Error ? e.message : 'Could not verify the code.');
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleReset() {
-    if (!validEmail(resetEmail)) return toast('error', 'Enter a valid email address.');
+  async function handleSaveNewPin() {
+    const pinStr = newPin.join('');
+    const confirmStr = confirmPin.join('');
+    if (pinStr.length !== 6 || confirmStr.length !== 6) {
+      return toast('error', 'Both PIN fields must be exactly 6 digits.');
+    }
+    if (pinStr !== confirmStr) return toast('error', 'PINs do not match. Please re-enter them.');
     setBusy(true);
     try {
-      await auth.signInWithOtp(resetEmail.trim());
-      setResetSent(true);
+      await auth.completePinReset(pinStr);
+      toast('success', 'New PIN saved. You are signed in.');
+      navigate('/dashboard');
     } catch (e) {
-      toast('error', e instanceof Error ? e.message : 'Could not send reset link.');
+      toast('error', e instanceof Error ? e.message : 'Could not save the new PIN.');
     } finally {
       setBusy(false);
     }
+  }
+
+  function renderBoxes(
+    values: string[],
+    refs: React.RefObject<(HTMLInputElement | null)[]>,
+    onDigit: (i: number, v: string) => void,
+    onKeyDown: (i: number, e: React.KeyboardEvent<HTMLInputElement>) => void,
+    onPaste: (i: number, e: React.ClipboardEvent<HTMLInputElement>) => void,
+    masked: boolean,
+    tone: 'brand' | 'red',
+  ) {
+    return (
+      <div className="flex justify-center gap-2">
+        {values.map((digit, i) => (
+          <input
+            key={i}
+            ref={(el) => { refs.current![i] = el; }}
+            type={masked ? 'password' : 'text'}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            aria-label={`Digit ${i + 1}`}
+            maxLength={i === 0 ? 6 : 1}
+            className={`h-14 w-11 rounded-xl border-2 text-center font-mono text-2xl font-bold outline-none transition-colors sm:w-12 ${
+              tone === 'red'
+                ? 'border-red-300 bg-red-50 text-red-700'
+                : digit
+                  ? 'border-brand-700 bg-brand-50 text-brand-800'
+                  : 'border-ivory-200 bg-white text-slate-700 focus:border-brand-700 focus:ring-2 focus:ring-brand-700/20'
+            }`}
+            value={digit}
+            onChange={(e) => onDigit(i, e.target.value)}
+            onKeyDown={(e) => onKeyDown(i, e)}
+            onPaste={(e) => onPaste(i, e)}
+            onFocus={(e) => e.target.select()}
+          />
+        ))}
+      </div>
+    );
   }
 
   return (
@@ -148,133 +310,152 @@ export default function Login() {
             <p className="mt-1.5 text-sm text-slate-500">Sign in to access the Masjid Management Dashboard</p>
           </div>
 
-          {/* Method tabs */}
-          <div className="mb-6 flex rounded-xl border border-ivory-200 bg-ivory-50 p-1">
-            {([
-              { key: 'password', label: 'Email & Password' },
-              { key: 'otp', label: 'Email OTP' },
-            ] as { key: AuthMethod; label: string }[]).map(({ key, label }) => (
-              <button
-                key={key}
-                onClick={() => setMethod(key)}
-                className={`flex-1 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                  method === key ? 'bg-brand-700 text-white shadow-sm' : 'text-slate-600 hover:bg-white'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {method === 'password' ? (
+          {step === 'pin' && (
             <div className="space-y-4">
-              <div>
-                <label className="label" htmlFor="login-email">Email Address</label>
-                <div className="relative">
-                  <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <input
-                    id="login-email"
-                    type="email"
-                    autoComplete="email"
-                    className="input pl-9"
-                    placeholder="Enter your email address"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handlePasswordSignIn()}
-                  />
+              {pinError && (
+                <div className="rounded-lg bg-red-50 px-4 py-3 text-sm font-medium text-red-600 ring-1 ring-red-200">
+                  {pinError}
                 </div>
-              </div>
+              )}
               <div>
-                <label className="label" htmlFor="login-password">Password</label>
-                <div className="relative">
-                  <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <input
-                    id="login-password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="current-password"
-                    className="input px-9"
-                    placeholder="Your password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handlePasswordSignIn()}
-                  />
+                <div className="flex items-center justify-between">
+                  <label className="label">6-Digit PIN</label>
                   <button
                     type="button"
-                    onClick={() => setShowPassword((s) => !s)}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:text-slate-600"
+                    onClick={() => setShowPin((s) => !s)}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:text-brand-800"
                   >
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {showPin ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    {showPin ? 'Hide' : 'Show'}
                   </button>
                 </div>
+                <div className="mt-1.5">
+                  {renderBoxes(pin, pinRefs, setPinDigit, pinKeyDown, pinPaste, !showPin, pinError ? 'red' : 'brand')}
+                </div>
               </div>
-              <div className="flex justify-end">
+              <button className="btn-primary w-full justify-center" onClick={handlePinSignIn} disabled={busy}>
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
+                {busy ? 'Checking PIN...' : 'Sign In'}
+              </button>
+              {pinConfigured && (
                 <button
-                  onClick={() => {
-                    setResetSent(false);
-                    setResetEmail(email);
-                    setResetOpen(true);
-                  }}
-                  className="text-sm font-medium text-brand-700 hover:text-brand-800"
+                  className="flex w-full items-center justify-center gap-1.5 text-sm text-slate-500 hover:text-brand-700"
+                  onClick={resetPinBoxes}
                 >
-                  Forgot password?
+                  <Delete className="h-4 w-4" />
+                  Clear entered PIN
+                </button>
+              )}
+              <div className="pt-2 text-center">
+                <button
+                  className="text-sm font-medium text-brand-700 hover:text-brand-800"
+                  onClick={() => setStep('email')}
+                >
+                  Forgot PIN?
                 </button>
               </div>
-              <button className="btn-primary w-full justify-center" onClick={handlePasswordSignIn} disabled={busy}>
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
-                {busy ? 'Signing in...' : 'Sign In'}
-              </button>
             </div>
-          ) : (
+          )}
+
+          {step === 'email' && (
             <div className="space-y-4">
+              {demoCode && (
+                <div className="rounded-lg bg-blue-50 px-4 py-3 text-sm text-blue-800 ring-1 ring-blue-200">
+                  Demo mode: your verification code is{' '}
+                  <span className="font-mono text-base font-bold">{demoCode}</span>. Connect live
+                  email to receive codes by email instead.
+                </div>
+              )}
               <div>
-                <label className="label" htmlFor="otp-email">Email Address</label>
+                <label className="label" htmlFor="reset-email">Admin Email Address</label>
                 <div className="relative">
                   <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                   <input
-                    id="otp-email"
+                    id="reset-email"
                     type="email"
                     autoComplete="email"
                     className="input pl-9"
-                    placeholder="Enter your email address"
+                    placeholder="Enter your admin email address"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && handleSendOtp()}
                   />
                 </div>
               </div>
-              {!otpSent ? (
-                <button className="btn-primary w-full justify-center" onClick={handleSendOtp} disabled={busy}>
-                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
-                  {busy ? 'Sending...' : 'Send OTP'}
-                </button>
-              ) : (
-                <>
-                  <div>
-                    <label className="label" htmlFor="otp-code">6-Digit Code</label>
-                    <input
-                      id="otp-code"
-                      inputMode="numeric"
-                      maxLength={6}
-                      className="input text-center font-mono text-xl tracking-[0.5em]"
-                      placeholder="000000"
-                      value={otp}
-                      onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
-                      onKeyDown={(e) => e.key === 'Enter' && handleVerifyOtp()}
-                    />
-                  </div>
-                  <button className="btn-primary w-full justify-center" onClick={handleVerifyOtp} disabled={busy}>
-                    {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
-                    {busy ? 'Verifying...' : 'Verify & Sign In'}
-                  </button>
-                  <button
-                    className="w-full text-center text-sm text-slate-500 hover:text-brand-700"
-                    onClick={handleSendOtp}
-                    disabled={busy}
-                  >
-                    Resend code
-                  </button>
-                </>
+              <button className="btn-primary w-full justify-center" onClick={handleSendOtp} disabled={busy}>
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
+                {busy ? 'Sending...' : 'Send OTP'}
+              </button>
+              <button
+                className="w-full text-center text-sm text-slate-500 hover:text-brand-700"
+                onClick={() => {
+                  setDemoCode(null);
+                  setOtpError(null);
+                  setStep('pin');
+                }}
+                disabled={busy}
+              >
+                Back to PIN sign in
+              </button>
+            </div>
+          )}
+
+          {step === 'otp' && (
+            <div className="space-y-4">
+              {otpError && (
+                <div className="rounded-lg bg-red-50 px-4 py-3 text-sm font-medium text-red-600 ring-1 ring-red-200">
+                  {otpError}
+                </div>
               )}
+              <div>
+                <label className="label">6-Digit Verification Code</label>
+                <p className="mb-2 text-xs text-slate-400">
+                  Sent to <span className="font-medium text-slate-600">{email}</span>
+                </p>
+                {renderBoxes(otp, otpRefs, setOtpDigit, otpKeyDown, otpPaste, false, otpError ? 'red' : 'brand')}
+              </div>
+              <button className="btn-primary w-full justify-center" onClick={handleVerifyOtp} disabled={busy}>
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                {busy ? 'Verifying...' : 'Verify OTP'}
+              </button>
+              <button
+                className="w-full text-center text-sm text-slate-500 hover:text-brand-700"
+                onClick={handleSendOtp}
+                disabled={busy}
+              >
+                Resend OTP
+              </button>
+            </div>
+          )}
+
+          {step === 'newPin' && otpVerified && (
+            <div className="space-y-4">
+              <div>
+                <div className="flex items-center justify-between">
+                  <label className="label">New 6-Digit PIN</label>
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPin((s) => !s)}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:text-brand-800"
+                  >
+                    {showNewPin ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    {showNewPin ? 'Hide' : 'Show'}
+                  </button>
+                </div>
+                <div className="mt-1.5">
+                  {renderBoxes(newPin, newPinRefs, setNewPinDigit, newPinKeyDown, newPinPaste, !showNewPin, 'brand')}
+                </div>
+              </div>
+              <div>
+                <label className="label">Confirm 6-Digit PIN</label>
+                <div className="mt-1.5">
+                  {renderBoxes(confirmPin, confirmPinRefs, setConfirmPinDigit, confirmPinKeyDown, confirmPinPaste, !showNewPin, 'brand')}
+                </div>
+              </div>
+              <button className="btn-primary w-full justify-center" onClick={handleSaveNewPin} disabled={busy}>
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+                {busy ? 'Saving...' : 'Save New PIN & Sign In'}
+              </button>
             </div>
           )}
 
@@ -284,49 +465,6 @@ export default function Login() {
           </div>
         </div>
       </div>
-
-      {/* Reset password modal */}
-      {resetOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-slate-900/50" onClick={() => setResetOpen(false)} />
-          <div role="dialog" aria-modal="true" aria-label="Reset password" className="relative z-10 w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
-            <div className="flex items-start justify-between">
-              <div>
-                <h3 className="font-display text-xl font-bold text-slate-800">Reset Password</h3>
-                <p className="mt-1 text-sm text-slate-500">
-                  Enter your account email and we&apos;ll send a reset link.
-                </p>
-              </div>
-              <button onClick={() => setResetOpen(false)} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            {resetSent ? (
-              <p className="mt-5 rounded-lg bg-emerald2-50 px-4 py-3 text-sm text-emerald2-700 ring-1 ring-emerald2-100">
-                If an account exists for {resetEmail}, a reset link is on its way.
-              </p>
-            ) : (
-              <div className="mt-5 space-y-4">
-                <div>
-                  <label className="label" htmlFor="reset-email">Email Address</label>
-                  <input
-                    id="reset-email"
-                    type="email"
-                    className="input"
-                    placeholder="you@example.com"
-                    value={resetEmail}
-                    onChange={(e) => setResetEmail(e.target.value)}
-                  />
-                </div>
-                <button className="btn-primary w-full justify-center" onClick={handleReset} disabled={busy}>
-                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
-                  {busy ? 'Sending...' : 'Send Reset Link'}
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

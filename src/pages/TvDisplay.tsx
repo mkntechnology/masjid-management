@@ -7,6 +7,7 @@ import { useLocation } from 'wouter';
 import { getPrayerTimes, getAnnouncements, getMasjid, getSpecialSchedules } from '../lib/dataService';
 import { hijriDate, gregorianDate } from '../lib/format';
 import { nextPrayerEvent, nextWaqt, formatTime12, countdownParts } from '../lib/prayer';
+import { applyBulkDay, readBulkSchedule, toISODate } from '../lib/bulkSchedule';
 import type { PrayerTime, SpecialSchedule, Announcement } from '../lib/types';
 
 export default function TvDisplay() {
@@ -87,15 +88,23 @@ function TvScreen({
   }, []);
   const [, navigate] = useLocation();
 
-  const waqts = useMemo(
-    () => prayerTimes.filter((p) => p.kind === 'waqt').sort((a, b) => a.sort - b.sort),
-    [prayerTimes],
-  );
-  const jumah = prayerTimes.find((p) => p.kind === 'jumah');
-  const sunrise = prayerTimes.find((p) => p.kind === 'sunrise');
+  // Override today's timings with the admin's saved 30-day schedule (if one exists for today).
+  const effectiveTimes = useMemo(() => {
+    const days = readBulkSchedule();
+    return days.length ? applyBulkDay(prayerTimes, now, days) : prayerTimes;
+    // Recompute when the calendar day changes, not every second.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prayerTimes, toISODate(now)]);
 
-  const next = useMemo(() => nextPrayerEvent(prayerTimes, now), [prayerTimes, now]);
-  const nextWaqtName = useMemo(() => nextWaqt(prayerTimes, now), [prayerTimes, now]);
+  const waqts = useMemo(
+    () => effectiveTimes.filter((p) => p.kind === 'waqt').sort((a, b) => a.sort - b.sort),
+    [effectiveTimes],
+  );
+  const jumah = effectiveTimes.find((p) => p.kind === 'jumah' || p.prayer === "Jumu'ah");
+  const sunrise = effectiveTimes.find((p) => p.kind === 'sunrise');
+
+  const next = useMemo(() => nextPrayerEvent(effectiveTimes, now), [effectiveTimes, now]);
+  const nextWaqtName = useMemo(() => nextWaqt(effectiveTimes, now), [effectiveTimes, now]);
   const cd = next ? countdownParts(next.secondsLeft) : null;
 
   const activeNextName = nextWaqtName;
@@ -244,7 +253,7 @@ function TvScreen({
                 <p className={`mt-2 text-xs ${textSub}`}>End of Fajr window</p>
               </div>
             )}
-            {jumah && (
+            {jumah && now.getDay() !== 5 && (
               <div className={`flex flex-col justify-between rounded-2xl border p-5 ${cardBg}`}>
                 <div className="flex items-center gap-2">
                   <MoonStar className="h-5 w-5 text-brand-600" />

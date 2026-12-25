@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   HandCoins, ClipboardList, ReceiptText, ChartBar as BarChart3, Plus, Printer, Search,
   TriangleAlert as AlertTriangle, Loader as Loader2, Share2, Download, Settings2, Trash2, Lock,
+  Pencil, Check,
 } from 'lucide-react';
 import { PageHeader, Modal } from '../components/ui';
 import { useToast } from '../components/Toast';
@@ -702,6 +703,11 @@ function FundManagerModal({
   const [name, setName] = useState('');
   const [restricted, setRestricted] = useState(false);
 
+  // id being edited (base name for defaults, current name for custom funds)
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editRestricted, setEditRestricted] = useState(false);
+
   function add() {
     const trimmed = name.trim();
     if (!trimmed) {
@@ -716,6 +722,31 @@ function FundManagerModal({
     toast('success', `Fund type "${trimmed}" added.`);
     setName('');
     setRestricted(false);
+  }
+
+  function startEdit(entry: { name: string; base: string | null; restricted: boolean }) {
+    setEditingId(entry.base ?? entry.name);
+    setEditName(entry.name);
+    setEditRestricted(entry.restricted);
+  }
+
+  function saveEdit() {
+    if (editingId === null) return;
+    const trimmed = editName.trim();
+    if (!trimmed) {
+      toast('error', 'Fund name cannot be empty.');
+      return;
+    }
+    const conflicts = fundList.all.some(
+      (f) => f.name.toLowerCase() === trimmed.toLowerCase() && (f.base ?? f.name) !== editingId,
+    );
+    if (conflicts) {
+      toast('error', 'A fund with this name already exists.');
+      return;
+    }
+    fundList.edit(editingId, trimmed, editRestricted);
+    toast('success', `Fund type "${trimmed}" updated.`);
+    setEditingId(null);
   }
 
   return (
@@ -759,27 +790,76 @@ function FundManagerModal({
         <div>
           <h4 className="mb-2 text-sm font-semibold text-slate-700">Current Fund Types</h4>
           <ul className="space-y-2">
-            {fundList.allNames.map((f) => {
-              const isCustom = fundList.custom.some((c) => c.name === f);
-              const isRestricted = fundList.restrictedNames.includes(f);
+            {fundList.all.map((f) => {
+              const id = f.base ?? f.name;
+              const isCustom = f.base === null;
+              if (editingId === id) {
+                return (
+                  <li
+                    key={id}
+                    className="rounded-xl border border-brand-300 bg-brand-50/60 px-3 py-3"
+                  >
+                    <div className="space-y-2">
+                      <input
+                        className="input"
+                        autoFocus
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') saveEdit();
+                          if (e.key === 'Escape') setEditingId(null);
+                        }}
+                        placeholder="Fund name"
+                      />
+                      <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
+                        <input
+                          type="checkbox"
+                          className="h-3.5 w-3.5 accent-[#0f5c4d]"
+                          checked={editRestricted}
+                          onChange={(e) => setEditRestricted(e.target.checked)}
+                        />
+                        <Lock className="h-3 w-3 text-emerald2-700" /> Restricted (Shariah-compliant use only)
+                      </label>
+                      <div className="flex gap-2">
+                        <button className="btn-primary !py-1.5 text-xs" onClick={saveEdit}>
+                          <Check className="h-3.5 w-3.5" /> Save
+                        </button>
+                        <button
+                          className="btn-secondary !py-1.5 text-xs"
+                          onClick={() => setEditingId(null)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  </li>
+                );
+              }
               return (
                 <li
-                  key={f}
+                  key={id}
                   className="flex items-center gap-3 rounded-xl border border-ivory-200 px-3 py-2.5"
                 >
                   <span
                     className="h-2.5 w-2.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: fundColor(f) }}
+                    style={{ backgroundColor: fundColor(f.base ?? f.name) }}
                   />
-                  <span className="flex-1 text-sm font-medium text-slate-800">{f}</span>
-                  {isRestricted && (
+                  <span className="flex-1 text-sm font-medium text-slate-800">{f.name}</span>
+                  {f.restricted && (
                     <span className="badge bg-emerald2-50 text-emerald2-700 ring-1 ring-emerald2-100">
                       <Lock className="mr-1 h-3 w-3" /> Restricted
                     </span>
                   )}
+                  <button
+                    onClick={() => startEdit(f)}
+                    className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-brand-50 hover:text-brand-700"
+                    title="Edit this fund type"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </button>
                   {isCustom ? (
                     <button
-                      onClick={() => fundList.remove(f)}
+                      onClick={() => fundList.remove(f.name)}
                       className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600"
                       title="Remove this custom fund type"
                     >

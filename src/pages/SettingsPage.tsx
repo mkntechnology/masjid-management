@@ -2,11 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Building2, History, Save, Search,
   TriangleAlert as AlertTriangle, Loader as Loader2,
+  ShieldCheck, Eye, EyeOff,
 } from 'lucide-react';
 import { PageHeader } from '../components/ui';
 import { useToast } from '../components/Toast';
 import { getMasjid, getAuditLogs, updateMasjidProfile } from '../lib/dataService';
 import { formatDateTime } from '../lib/format';
+import { hasPin, savePin, removePin } from '../lib/pinAuth';
 import type { Masjid, AuditLog } from '../lib/types';
 
 const ACTION_STYLES: Record<AuditLog['action'], string> = {
@@ -27,6 +29,11 @@ export default function SettingsPage() {
   const [phone, setPhone] = useState('');
   const [currency, setCurrency] = useState('INR');
   const [prefix, setPrefix] = useState('');
+
+  const [pinEnabled, setPinEnabled] = useState(hasPin());
+  const [newPin, setNewPin] = useState('');
+  const [confirmPin, setConfirmPin] = useState('');
+  const [showNewPin, setShowNewPin] = useState(false);
 
   useEffect(() => {
     Promise.all([getMasjid(), getAuditLogs()])
@@ -80,6 +87,24 @@ export default function SettingsPage() {
     } finally {
       setSaving(false);
     }
+  }
+
+  function handleSavePin() {
+    if (newPin.length !== 6 || confirmPin.length !== 6) return toast('error', 'Both PIN fields must be exactly 6 digits.');
+    if (newPin !== confirmPin) return toast('error', 'PINs do not match. Please re-enter them.');
+    savePin(newPin);
+    setPinEnabled(true);
+    setNewPin('');
+    setConfirmPin('');
+    toast('success', '6-digit login PIN saved. You can now sign in with it on the Login page.');
+  }
+
+  function handleRemovePin() {
+    removePin();
+    setPinEnabled(false);
+    setNewPin('');
+    setConfirmPin('');
+    toast('success', 'Login PIN removed. PIN sign-in is now disabled.');
   }
 
   return (
@@ -138,6 +163,107 @@ export default function SettingsPage() {
               <button className="btn-primary" onClick={save} disabled={saving || !dirty}>
                 <Save className="h-4 w-4" />
                 {saving ? 'Saving...' : dirty ? 'Save Profile' : 'Saved'}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="card xl:col-span-2">
+          <div className="flex items-center justify-between border-b border-ivory-200 px-5 py-4">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-5 w-5 text-brand-700" />
+              <h3 className="font-semibold text-slate-800">Login PIN Security</h3>
+            </div>
+            {pinEnabled ? (
+              <span className="badge bg-emerald2-50 font-semibold text-emerald2-700 ring-1 ring-emerald2-100">PIN Enabled</span>
+            ) : (
+              <span className="badge bg-slate-100 text-slate-500 ring-1 ring-slate-200">PIN Not Set</span>
+            )}
+          </div>
+          <div className="space-y-4 p-5">
+            <div className="flex items-center justify-between rounded-xl bg-ivory-50 px-4 py-3 ring-1 ring-ivory-200">
+              <div>
+                <p className="text-sm font-semibold text-slate-700">Enable 6-Digit PIN Login</p>
+                <p className="mt-0.5 text-xs text-slate-400">Allows quick sign-in with a 6-digit PIN.</p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={pinEnabled}
+                aria-label="Enable 6-digit PIN login"
+                onClick={() => {
+                  if (pinEnabled) {
+                    handleRemovePin();
+                  } else {
+                    toast('error', 'Enter and save a 6-digit PIN below to enable PIN login.');
+                  }
+                }}
+                className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+                  pinEnabled ? 'bg-brand-700' : 'bg-slate-300'
+                }`}
+              >
+                <span
+                  className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
+                    pinEnabled ? 'translate-x-5' : ''
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <div className="flex items-center justify-between">
+                  <label className="label" htmlFor="new-pin">New 6-Digit PIN</label>
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPin((s) => !s)}
+                    className="text-slate-400 hover:text-brand-700"
+                    aria-label={showNewPin ? 'Hide PIN' : 'Show PIN'}
+                  >
+                    {showNewPin ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+                <input
+                  id="new-pin"
+                  type={showNewPin ? 'text' : 'password'}
+                  inputMode="numeric"
+                  autoComplete="new-password"
+                  className="input text-center font-mono text-lg tracking-[0.4em]"
+                  placeholder="&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;"
+                  maxLength={6}
+                  value={newPin}
+                  onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                />
+              </div>
+              <div>
+                <label className="label" htmlFor="confirm-pin">Confirm 6-Digit PIN</label>
+                <input
+                  id="confirm-pin"
+                  type={showNewPin ? 'text' : 'password'}
+                  inputMode="numeric"
+                  autoComplete="new-password"
+                  className="input text-center font-mono text-lg tracking-[0.4em]"
+                  placeholder="&#8226;&#8226;&#8226;&#8226;&#8226;&#8226;"
+                  maxLength={6}
+                  value={confirmPin}
+                  onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-ivory-200 pt-4">
+              {pinEnabled && (
+                <button className="btn-secondary text-red-600 hover:bg-red-50" onClick={handleRemovePin}>
+                  Remove PIN
+                </button>
+              )}
+              <button
+                className="btn-primary"
+                onClick={handleSavePin}
+                disabled={newPin.length !== 6 || confirmPin.length !== 6}
+              >
+                <Save className="h-4 w-4" />
+                Save PIN
               </button>
             </div>
           </div>
